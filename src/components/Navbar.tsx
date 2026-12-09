@@ -7,6 +7,7 @@ export function Navbar() {
   const [name, setName] = useState("RASOI MESS");
   const [phone, setPhone] = useState("+91-7647024957");
   const [logo, setLogo] = useState("");
+  const [demoPrice, setDemoPrice] = useState("₹80");
   useEffect(() => {
     fetch("/api/settings/public")
       .then((r) => r.json())
@@ -14,6 +15,7 @@ export function Navbar() {
         setName(s.messName || "RASOI MESS");
         setPhone(s.ownerPhone || "+91-7647024957");
         setLogo(s.logoUrl || "");
+        if (s.demoPriceLabel) setDemoPrice(s.demoPriceLabel);
       })
       .catch(() => {});
   }, []);
@@ -36,6 +38,9 @@ export function Navbar() {
           <a href="#plans" className="hover:text-rasoi-amber">
             Plans
           </a>
+          <Link href="/demo" className="hover:text-rasoi-amber">
+            Demo {demoPrice}
+          </Link>
           <a href="#menu" className="hover:text-rasoi-amber">
             Thali
           </a>
@@ -53,11 +58,18 @@ export function Navbar() {
           <Link href="/login" className="rounded-full bg-gradient-to-r from-rasoi-orange to-rasoi-amber px-4 py-2 text-sm font-semibold text-black">
             Customer Login
           </Link>
-          <Link href="/register" className="rounded-full border border-amber-200/25 px-4 py-2 text-sm text-amber-50/90">
+          <Link href="/register" className="hidden rounded-full border border-amber-200/25 px-4 py-2 text-sm text-amber-50/90 sm:inline">
             Register
           </Link>
         </div>
       </div>
+      <nav className="mx-auto flex max-w-6xl gap-4 overflow-x-auto px-4 pb-3 text-[11px] uppercase tracking-[0.16em] text-amber-50/70 md:hidden">
+        <a href="/#plans">Plans</a>
+        <Link href="/demo">Demo {demoPrice}</Link>
+        <a href="/#menu">Thali</a>
+        <Link href="/register">Register</Link>
+        <a href={`tel:${phone}`}>{phone}</a>
+      </nav>
     </header>
   );
 }

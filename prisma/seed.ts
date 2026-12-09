@@ -25,24 +25,15 @@ async function main() {
   }
 
   const plans = [
-    { name: "Basic Veg", slug: "basic-veg-two", foodPreference: "VEG", mealTiming: "BOTH", tiffinAllowance: 60, pricePaise: 220000, sortOrder: 1, description: "Two-time veg tiffin · 60 meals" },
-    { name: "Standard Veg", slug: "standard-veg-two", foodPreference: "VEG", mealTiming: "BOTH", tiffinAllowance: 60, pricePaise: 250000, sortOrder: 2, description: "Two-time veg tiffin · 60 meals" },
-    { name: "Deluxe Veg", slug: "deluxe-veg-two", foodPreference: "VEG", mealTiming: "BOTH", tiffinAllowance: 60, pricePaise: 300000, sortOrder: 3, description: "Two-time veg tiffin · 60 meals" },
-    { name: "Royal Premium", slug: "royal-premium-veg-two", foodPreference: "VEG", mealTiming: "BOTH", tiffinAllowance: 60, pricePaise: 400000, sortOrder: 4, description: "Two-time veg tiffin · 60 meals" },
-    { name: "Standard Non-Veg", slug: "standard-nonveg-two", foodPreference: "NONVEG", mealTiming: "BOTH", tiffinAllowance: 60, pricePaise: 270000, sortOrder: 5, description: "Two-time non-veg tiffin · 60 meals" },
-    { name: "Deluxe Non-Veg", slug: "deluxe-nonveg-two", foodPreference: "NONVEG", mealTiming: "BOTH", tiffinAllowance: 60, pricePaise: 330000, sortOrder: 6, description: "Two-time non-veg tiffin · 60 meals" },
-    { name: "Royal VIP Non-Veg", slug: "royal-vip-nonveg-two", foodPreference: "NONVEG", mealTiming: "BOTH", tiffinAllowance: 60, pricePaise: 400000, sortOrder: 7, description: "Two-time non-veg tiffin · 60 meals" },
-    { name: "Basic Veg One-Time", slug: "basic-veg-one", foodPreference: "VEG", mealTiming: "MORNING", tiffinAllowance: 30, pricePaise: 150000, sortOrder: 11, isSpecial: false, description: "One-time veg · 30 meals. Price is independently configured, not half of two-time." },
-    { name: "Standard Veg One-Time", slug: "standard-veg-one", foodPreference: "VEG", mealTiming: "EVENING", tiffinAllowance: 30, pricePaise: 170000, sortOrder: 12, description: "One-time veg · 30 meals. Independent one-time price." },
-    { name: "Standard Non-Veg One-Time", slug: "standard-nonveg-one", foodPreference: "NONVEG", mealTiming: "MORNING", tiffinAllowance: 30, pricePaise: 190000, sortOrder: 13, description: "One-time non-veg · 30 meals. Independent one-time price." },
+    { name: "Basic Veg Plan", slug: "basic-veg-two", foodPreference: "VEG", mealTiming: "BOTH", tiffinAllowance: 60, pricePaise: 220000, sortOrder: 1, description: "Monthly veg tiffin with normal packing." },
+    { name: "Standard Plan", slug: "standard-veg-two", foodPreference: "BOTH", mealTiming: "BOTH", tiffinAllowance: 60, pricePaise: 250000, sortOrder: 2, description: "Monthly tiffin with normal packing." },
+    { name: "Deluxe Plan", slug: "deluxe-veg-two", foodPreference: "BOTH", mealTiming: "BOTH", tiffinAllowance: 60, pricePaise: 300000, sortOrder: 3, description: "Silver foil packing with salad, achar and papad." },
+    { name: "Royal Premium / VIP Plan", slug: "royal-premium-veg-two", foodPreference: "BOTH", mealTiming: "BOTH", tiffinAllowance: 60, pricePaise: 400000, sortOrder: 4, description: "Silver foil packing — grand feast, with a separate dinner menu." },
   ];
 
   for (const plan of plans) {
-    await prisma.subscriptionPlan.upsert({
-      where: { slug: plan.slug },
-      update: plan,
-      create: plan,
-    });
+    const existing = await prisma.subscriptionPlan.findUnique({ where: { slug: plan.slug } });
+    if (!existing) await prisma.subscriptionPlan.create({ data: plan });
   }
 
   await prisma.websiteSettings.upsert({

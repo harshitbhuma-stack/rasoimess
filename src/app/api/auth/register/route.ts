@@ -5,6 +5,7 @@ import { isValidIndianMobile, normalizePhone } from "@/lib/utils";
 import { requestOtp, verifyOtp } from "@/lib/otp";
 import { getSettings } from "@/lib/settings";
 import { hitRateLimit } from "@/lib/rate-limit";
+import { planChoiceError } from "@/lib/plan-config";
 
 const startSchema = z.object({
   fullName: z.string().min(2).max(80),
@@ -50,6 +51,8 @@ export async function POST(req: NextRequest) {
       where: { id: parsed.data.planId, isActive: true },
     });
     if (!plan) return NextResponse.json({ error: "Selected plan is unavailable" }, { status: 400 });
+    const choiceError = planChoiceError(plan, parsed.data.foodPreference, parsed.data.mealTiming);
+    if (choiceError) return NextResponse.json({ error: choiceError }, { status: 400 });
     const otp = await requestOtp(phone, "REGISTER", undefined, { onScreen: Boolean(parsed.data.onScreen) });
     if (!otp.ok) return NextResponse.json({ error: otp.error }, { status: 400 });
     return NextResponse.json({
@@ -73,6 +76,8 @@ export async function POST(req: NextRequest) {
     where: { id: parsed.data.planId, isActive: true },
   });
   if (!plan) return NextResponse.json({ error: "Selected plan is unavailable" }, { status: 400 });
+  const choiceError = planChoiceError(plan, parsed.data.foodPreference, parsed.data.mealTiming);
+  if (choiceError) return NextResponse.json({ error: choiceError }, { status: 400 });
 
   const settings = await getSettings();
   const startDate = new Date(parsed.data.startDate);

@@ -26,16 +26,22 @@ type Me = {
     endDate: string;
   };
   payments: { id: string; amountPaise: number; status: string; method: string; receiptNumber: string; createdAt: string }[];
-  recentBookings: { id: string; serviceDate: string; meal: string; wantsTiffin: boolean }[];
+  recentBookings: { id: string; serviceDate: string; meal: string; wantsTiffin: boolean; deliverySlot?: string | null }[];
 };
+
+type WindowInfo = { open: boolean; slots: string[]; message: string; hours: string };
 
 export default function DashboardPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [book, setBook] = useState<{
     morningClosed: boolean;
     eveningClosed: boolean;
-    today: { meal: string; wantsTiffin: boolean }[];
+    lunch?: WindowInfo;
+    dinner?: WindowInfo;
+    today: { meal: string; wantsTiffin: boolean; deliverySlot?: string | null }[];
   } | null>(null);
+  const [morningSlot, setMorningSlot] = useState("");
+  const [eveningSlot, setEveningSlot] = useState("");
   const [loading, setLoading] = useState(true);
   const router = useRouter();
 
@@ -46,7 +52,13 @@ export default function DashboardPage() {
       return;
     }
     setMe(await a.json());
-    setBook(await b.json());
+    const booking = await b.json();
+    setBook(booking);
+    const today = booking.today || [];
+    const morning = today.find((row: { meal: string }) => row.meal === "MORNING");
+    const evening = today.find((row: { meal: string }) => row.meal === "EVENING");
+    setMorningSlot(morning?.deliverySlot || booking.lunch?.slots?.[0] || "");
+    setEveningSlot(evening?.deliverySlot || booking.dinner?.slots?.[0] || "");
     setLoading(false);
   }, [router]);
 
@@ -54,11 +66,11 @@ export default function DashboardPage() {
     load();
   }, [load]);
 
-  async function choose(meal: "MORNING" | "EVENING", wantsTiffin: boolean) {
+  async function choose(meal: "MORNING" | "EVENING", wantsTiffin: boolean, deliverySlot: string) {
     const res = await fetch("/api/bookings", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ meal, wantsTiffin }),
+      body: JSON.stringify({ meal, wantsTiffin, deliverySlot }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -114,8 +126,8 @@ export default function DashboardPage() {
   const sub = me.subscription;
   const morningSel = book?.today.find((t) => t.meal === "MORNING");
   const eveningSel = book?.today.find((t) => t.meal === "EVENING");
-  const showMorning = (sub?.mealTiming || me.customer.mealTiming) !== "EVENING";
-  const showEvening = (sub?.mealTiming || me.customer.mealTiming) !== "MORNING";
+  const morningIncluded = (sub?.mealTiming || me.customer.mealTiming) !== "EVENING";
+  const eveningIncluded = (sub?.mealTiming || me.customer.mealTiming) !== "MORNING";
   const exhausted = Boolean(sub?.needsRenewal || sub?.status === "LOCKED" || (sub && sub.remaining <= 0));
 
   return (
@@ -189,28 +201,34 @@ export default function DashboardPage() {
       )}
 
       <div className="mt-8 grid gap-6 md:grid-cols-2">
-        {showMorning && (
-          <MealPanel
-            title="Morning tiffin"
-            question="Do you want today's morning tiffin?"
-            closed={!!book?.morningClosed}
-            selection={morningSel?.wantsTiffin}
-            disabled={exhausted || me.customer.status !== "ACTIVE"}
-            onYes={() => choose("MORNING", true)}
-            onNo={() => choose("MORNING", false)}
-          />
-        )}
-        {showEvening && (
-          <MealPanel
-            title="Evening tiffin"
-            question="Do you want today's evening tiffin?"
-            closed={!!book?.eveningClosed}
-            selection={eveningSel?.wantsTiffin}
-            disabled={exhausted || me.customer.status !== "ACTIVE"}
-            onYes={() => choose("EVENING", true)}
-            onNo={() => choose("EVENING", false)}
-          />
-        )}
+        <MealPanel
+          title="Lunch"
+          question="Do you want today's lunch tiffin?"
+          closed={!!book?.morningClosed}
+          included={morningIncluded}
+          message={book?.lunch?.message || ""}
+          slots={book?.lunch?.slots || []}
+          slot={morningSlot}
+          onSlot={setMorningSlot}
+          selection={morningSel?.wantsTiffin}
+          disabled={exhausted || me.customer.status !== "ACTIVE" || !morningIncluded}
+          onYes={() => choose("MORNING", true, morningSlot)}
+          onNo={() => choose("MORNING", false, morningSlot)}
+        />
+        <MealPanel
+          title="Dinner"
+          question="Do you want today's dinner tiffin?"
+          closed={!!book?.eveningClosed}
+          included={eveningIncluded}
+          message={book?.dinner?.message || ""}
+          slots={book?.dinner?.slots || []}
+          slot={eveningSlot}
+          onSlot={setEveningSlot}
+          selection={eveningSel?.wantsTiffin}
+          disabled={exhausted || me.customer.status !== "ACTIVE" || !eveningIncluded}
+          onYes={() => choose("EVENING", true, eveningSlot)}
+          onNo={() => choose("EVENING", false, eveningSlot)}
+        />
       </div>
 
       <section className="mt-10">
@@ -222,6 +240,7 @@ export default function DashboardPage() {
                 <th className="p-2">Date</th>
                 <th className="p-2">Meal</th>
                 <th className="p-2">Choice</th>
+                <th className="p-2">Slot</th>
               </tr>
             </thead>
             <tbody>
@@ -230,6 +249,7 @@ export default function DashboardPage() {
                   <td className="p-2">{b.serviceDate}</td>
                   <td className="p-2">{b.meal}</td>
                   <td className="p-2">{b.wantsTiffin ? "YES" : "NO"}</td>
+                  <td className="p-2">{b.deliverySlot || "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -258,6 +278,11 @@ function MealPanel({
   title,
   question,
   closed,
+  included,
+  message,
+  slots,
+  slot,
+  onSlot,
   selection,
   disabled,
   onYes,
@@ -266,39 +291,48 @@ function MealPanel({
   title: string;
   question: string;
   closed: boolean;
+  included: boolean;
+  message: string;
+  slots: string[];
+  slot: string;
+  onSlot: (slot: string) => void;
   selection?: boolean;
   disabled: boolean;
   onYes: () => void;
   onNo: () => void;
 }) {
+  const locked = closed || disabled;
   return (
     <div className="glass rounded-3xl p-6">
       <h3 className="font-display text-3xl">{title}</h3>
       <p className="mt-2 text-lg">{question}</p>
-      {closed ? (
-        <p className="mt-6 rounded-xl bg-black/40 p-4 text-white/70">
-          Today&apos;s selection is closed. Saved choice: {selection === undefined ? "none" : selection ? "YES" : "NO"}
+      {!included && <p className="mt-3 text-sm text-amber-200">This meal is not included in your current plan.</p>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {slots.map((item) => (
+          <button
+            key={item}
+            type="button"
+            onClick={() => onSlot(item)}
+            className={`rounded-full px-3 py-2 text-sm ${slot === item ? "bg-rasoi-green text-black" : "bg-white/10"}`}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+      {message && <p className={`mt-3 text-sm ${closed ? "text-amber-200" : "text-rasoi-green"}`}>{message}</p>}
+      <div className="mt-6 grid grid-cols-2 gap-3">
+        <button disabled={locked} onClick={onYes} className="rounded-2xl bg-rasoi-green py-6 text-lg font-bold disabled:opacity-40">
+          YES, I NEED TIFFIN
+        </button>
+        <button disabled={locked} onClick={onNo} className="rounded-2xl bg-rasoi-red py-6 text-lg font-bold disabled:opacity-40">
+          NO, I DON&apos;T NEED TIFFIN
+        </button>
+      </div>
+      {selection !== undefined && (
+        <p className="mt-3 text-sm text-white/60">
+          Saved choice: {selection ? "YES" : "NO"}
+          {closed ? ". This window is closed, so the choice cannot change right now." : ""}
         </p>
-      ) : (
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <button
-            disabled={disabled}
-            onClick={onYes}
-            className="rounded-2xl bg-rasoi-green py-6 text-lg font-bold disabled:opacity-40"
-          >
-            ✓ YES, I NEED TIFFIN
-          </button>
-          <button
-            disabled={disabled}
-            onClick={onNo}
-            className="rounded-2xl bg-rasoi-red py-6 text-lg font-bold disabled:opacity-40"
-          >
-            ✕ NO, I DON&apos;T NEED TIFFIN
-          </button>
-        </div>
-      )}
-      {selection !== undefined && !closed && (
-        <p className="mt-3 text-sm text-white/60">Current selection: {selection ? "YES" : "NO"}</p>
       )}
     </div>
   );

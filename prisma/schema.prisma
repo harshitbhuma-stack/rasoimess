@@ -90,11 +90,24 @@ model SubscriptionPlan {
   isSpecial       Boolean             @default(false)
   description     String?             @db.Text
   sortOrder       Int                 @default(0)
+  /// VEG, NONVEG, or BOTH. Independent per plan.
+  dietMode        String              @default("VEG")
+  /// NORMAL or SILVER_FOIL.
+  packaging       String              @default("NORMAL")
+  lunchEnabled    Boolean             @default(true)
+  dinnerEnabled   Boolean             @default(true)
+  lunchVeg        Boolean             @default(true)
+  lunchNonVeg     Boolean             @default(false)
+  dinnerVeg       Boolean             @default(true)
+  dinnerNonVeg    Boolean             @default(false)
+  /// Lunch menu, dinner menu, Sunday special, and special-day notes.
+  menuConfig      String?             @db.LongText
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
   subscriptions   Subscription[]
   planChangeReqs  PlanChangeRequest[]
+  nonVegDishes    PlanNonVegDish[]
 
   @@index([isActive, sortOrder])
   @@map("subscription_plans")
@@ -144,6 +157,7 @@ model DailyBooking {
   deducted       Boolean  @default(false)
   lockedAt       DateTime?
   kitchenStatus  String   @default("PENDING")
+  deliverySlot   String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -311,6 +325,51 @@ model PlanChangeRequest {
   @@index([customerId])
   @@index([targetPlanId])
   @@map("plan_change_requests")
+}
+
+model PlanNonVegDish {
+  id        String           @id @default(cuid())
+  planId    String
+  plan      SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  /// LUNCH or DINNER
+  meal      String
+  /// MONDAY … SUNDAY, or ANY
+  dayOfWeek String
+  name      String
+  quantity  String           @default("1")
+  /// REPLACE_SABJI or ADDITIONAL
+  servesAs  String           @default("REPLACE_SABJI")
+  sortOrder Int              @default(0)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([planId, meal])
+  @@index([planId, dayOfWeek])
+  @@map("plan_nonveg_dishes")
+}
+
+model DemoBooking {
+  id              String   @id @default(cuid())
+  customerName    String
+  phone           String
+  address         String   @db.Text
+  /// VEG or NONVEG — demo offers only these two
+  foodPreference  String
+  /// LUNCH or DINNER
+  meal            String
+  deliveryDate    String
+  timeSlot        String
+  amountPaise     Int
+  menuSnapshot    String   @db.Text
+  status          String   @default("PENDING")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([phone, deliveryDate, meal])
+  @@index([phone])
+  @@index([customerName])
+  @@index([status, deliveryDate])
+  @@map("demo_bookings")
 }
 
 model RateLimitHit {

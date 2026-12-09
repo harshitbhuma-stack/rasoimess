@@ -1,13 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCustomer } from "@/lib/auth";
-import { deadlineFor, isDeadlinePassed, setDailyBooking, type Meal } from "@/lib/booking";
+import { setDailyBooking, type Meal } from "@/lib/booking";
 import { istDateKey } from "@/lib/ist";
 import { prisma } from "@/lib/prisma";
+import { getSettings } from "@/lib/settings";
+import { bookingWindowStatus } from "@/lib/windows";
 
 export async function GET() {
   const auth = await requireCustomer();
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const dateKey = istDateKey();
+  const settings = await getSettings();
+  const lunch = bookingWindowStatus("MORNING", settings.booking);
+  const dinner = bookingWindowStatus("EVENING", settings.booking);
   const bookings = await prisma.dailyBooking.findMany({
     where: { customerId: auth.customer.id },
     orderBy: [{ serviceDate: "desc" }, { meal: "asc" }],
@@ -16,10 +21,10 @@ export async function GET() {
   const today = bookings.filter((b) => b.serviceDate === dateKey);
   return NextResponse.json({
     dateKey,
-    morningClosed: await isDeadlinePassed("MORNING", dateKey),
-    eveningClosed: await isDeadlinePassed("EVENING", dateKey),
-    morningDeadline: (await deadlineFor("MORNING", dateKey)).toISOString(),
-    eveningDeadline: (await deadlineFor("EVENING", dateKey)).toISOString(),
+    morningClosed: !lunch.open,
+    eveningClosed: !dinner.open,
+    lunch,
+    dinner,
     today,
     history: bookings,
   });
@@ -37,6 +42,7 @@ export async function POST(req: NextRequest) {
     customerId: auth.customer.id,
     meal,
     wantsTiffin: Boolean(body.wantsTiffin),
+    deliverySlot: body.deliverySlot,
   });
   if (!result.ok) {
     return NextResponse.json({ error: result.error, code: "code" in result ? result.code : undefined }, { status: 400 });

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { istDateKey } from "@/lib/ist";
 
 type Row = {
   id: string;
@@ -11,12 +12,14 @@ type Row = {
   address: string;
   plan: string;
   food: string;
+  deliverySlot?: string;
   kitchenStatus: string;
   remaining: number;
+  special?: string;
 };
 
 export default function OrdersPage() {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(istDateKey());
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
 
@@ -56,6 +59,7 @@ export default function OrdersPage() {
               <th className="p-2">Address</th>
               <th className="p-2">Plan</th>
               <th className="p-2">Food</th>
+              <th className="p-2">Slot</th>
               <th className="p-2">Left</th>
               <th className="p-2">Status</th>
             </tr>
@@ -67,7 +71,11 @@ export default function OrdersPage() {
                 <td className="p-2">{r.phone}</td>
                 <td className="p-2">{r.address}</td>
                 <td className="p-2">{r.plan}</td>
-                <td className="p-2">{r.food}</td>
+                <td className="p-2">
+                  {r.food}
+                  {r.special ? <span className="mt-1 block text-xs text-rasoi-amber">{r.special}</span> : null}
+                </td>
+                <td className="p-2">{r.deliverySlot || "—"}</td>
                 <td className="p-2">{r.remaining}</td>
                 <td className="p-2">
                   <select

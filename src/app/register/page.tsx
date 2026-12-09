@@ -1,14 +1,18 @@
 "use client";
 
 import { Navbar } from "@/components/Navbar";
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useMemo, useState, Suspense } from "react";
 import toast from "react-hot-toast";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { foodChoices, timingChoices, type DietFlags } from "@/lib/plan-config";
+import { istDateKey } from "@/lib/ist";
+
+type PublicPlan = DietFlags & { id: string; name: string };
 
 function RegisterForm() {
   const params = useSearchParams();
-  const [plans, setPlans] = useState<{ id: string; name: string; mealTiming: string; foodPreference: string }[]>([]);
+  const [plans, setPlans] = useState<PublicPlan[]>([]);
   const [hint, setHint] = useState("");
   const [sent, setSent] = useState(false);
   const [onScreen, setOnScreen] = useState(true);
@@ -21,7 +25,7 @@ function RegisterForm() {
     foodPreference: "VEG",
     planId: params.get("plan") || "",
     mealTiming: "BOTH",
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: istDateKey(),
     otp: "",
   });
 
@@ -41,6 +45,29 @@ function RegisterForm() {
       })
       .catch(() => {});
   }, []);
+
+  const selected = plans.find((plan) => plan.id === form.planId) || plans[0];
+  const timings = useMemo(() => (selected ? timingChoices(selected) : (["BOTH", "MORNING", "EVENING"] as Array<"BOTH" | "MORNING" | "EVENING">)), [selected]);
+  const foods = useMemo(() => {
+    if (!selected) return ["VEG", "NONVEG"] as Array<"VEG" | "NONVEG">;
+    const meal = timings.includes(form.mealTiming as "BOTH" | "MORNING" | "EVENING")
+      ? (form.mealTiming as "BOTH" | "MORNING" | "EVENING")
+      : timings[0] || "BOTH";
+    return foodChoices(selected, meal);
+  }, [selected, timings, form.mealTiming]);
+
+  useEffect(() => {
+    if (!selected) return;
+    setForm((current) => {
+      const nextTiming = timings.includes(current.mealTiming as "MORNING" | "EVENING" | "BOTH")
+        ? current.mealTiming
+        : timings[0] || "BOTH";
+      const allowed = foodChoices(selected, nextTiming as "MORNING" | "EVENING" | "BOTH");
+      const nextFood = allowed.includes(current.foodPreference as "VEG" | "NONVEG") ? current.foodPreference : allowed[0] || "VEG";
+      if (nextTiming === current.mealTiming && nextFood === current.foodPreference && current.planId === selected.id) return current;
+      return { ...current, planId: selected.id, mealTiming: nextTiming, foodPreference: nextFood };
+    });
+  }, [selected, timings]);
 
   function set<K extends keyof typeof form>(k: K, v: (typeof form)[K]) {
     setForm((f) => ({ ...f, [k]: v }));
@@ -77,21 +104,26 @@ function RegisterForm() {
         <input className="rounded-xl bg-black/40 px-4 py-3" placeholder="Full name" value={form.fullName} onChange={(e) => set("fullName", e.target.value)} />
         <input className="rounded-xl bg-black/40 px-4 py-3" placeholder="Phone number" value={form.phone} onChange={(e) => set("phone", e.target.value)} />
         <textarea className="rounded-xl bg-black/40 px-4 py-3" placeholder="Full address" value={form.address} onChange={(e) => set("address", e.target.value)} />
-        <select className="rounded-xl bg-black/40 px-4 py-3" value={form.foodPreference} onChange={(e) => set("foodPreference", e.target.value)}>
-          <option value="VEG">Veg</option>
-          <option value="NONVEG">Non-veg</option>
-        </select>
         <select className="rounded-xl bg-black/40 px-4 py-3" value={form.planId} onChange={(e) => set("planId", e.target.value)}>
           {plans.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} ({p.mealTiming})
+              {p.name}
             </option>
           ))}
         </select>
         <select className="rounded-xl bg-black/40 px-4 py-3" value={form.mealTiming} onChange={(e) => set("mealTiming", e.target.value)}>
-          <option value="BOTH">Morning + Evening</option>
-          <option value="MORNING">Morning only</option>
-          <option value="EVENING">Evening only</option>
+          {timings.map((timing) => (
+            <option key={timing} value={timing}>
+              {timing === "BOTH" ? "Lunch + Dinner" : timing === "MORNING" ? "Lunch only" : "Dinner only"}
+            </option>
+          ))}
+        </select>
+        <select className="rounded-xl bg-black/40 px-4 py-3" value={form.foodPreference} onChange={(e) => set("foodPreference", e.target.value)}>
+          {foods.map((food) => (
+            <option key={food} value={food}>
+              {food === "VEG" ? "Veg" : "Non-veg"}
+            </option>
+          ))}
         </select>
         <input type="date" className="rounded-xl bg-black/40 px-4 py-3" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} />
         {allowOnScreen && (

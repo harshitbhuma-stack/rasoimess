@@ -16,6 +16,14 @@ export default function SettingsPage() {
 
   if (!settings) return <div className="skeleton h-40" />;
 
+  function patchBooking(partial: Record<string, unknown>) {
+    setSettings({ ...settings, booking: { ...settings.booking, ...partial } });
+  }
+
+  function patchDemo(partial: Record<string, unknown>) {
+    setSettings({ ...settings, demo: { ...settings.demo, ...partial } });
+  }
+
   async function save() {
     const res = await fetch("/api/admin/settings", {
       method: "PUT",
@@ -63,18 +71,52 @@ export default function SettingsPage() {
           <input type="file" className="mt-1 block" onChange={(e) => e.target.files?.[0] && upload("faviconUrl", e.target.files[0])} />
         </label>
       </section>
-      <section className="mt-8 grid gap-3 md:grid-cols-2">
-        <h2 className="font-display text-2xl md:col-span-2">Booking</h2>
-        <input className="rounded-xl bg-black/40 px-3 py-2" value={settings.booking.morningDeadline} onChange={(e) => setSettings({ ...settings, booking: { ...settings.booking, morningDeadline: e.target.value } })} />
-        <input type="number" className="rounded-xl bg-black/40 px-3 py-2" value={settings.booking.morningGraceMinutes} onChange={(e) => setSettings({ ...settings, booking: { ...settings.booking, morningGraceMinutes: Number(e.target.value) } })} />
-        <input className="rounded-xl bg-black/40 px-3 py-2" value={settings.booking.eveningDeadline} onChange={(e) => setSettings({ ...settings, booking: { ...settings.booking, eveningDeadline: e.target.value } })} />
-        <input type="number" className="rounded-xl bg-black/40 px-3 py-2" value={settings.booking.eveningGraceMinutes} onChange={(e) => setSettings({ ...settings, booking: { ...settings.booking, eveningGraceMinutes: Number(e.target.value) } })} />
-        <label>
-          <input type="checkbox" checked={settings.booking.morningEnabled} onChange={(e) => setSettings({ ...settings, booking: { ...settings.booking, morningEnabled: e.target.checked } })} /> Morning enabled
+      <section className="mt-8 grid gap-3">
+        <h2 className="font-display text-2xl">Booking windows (IST)</h2>
+        <p className="text-sm text-white/50">
+          Lunch and dinner stay visible on the website. A booking is saved only while its window is open. Use 24-hour times such as 00:00 and 09:00.
+        </p>
+        <div className="grid gap-3 md:grid-cols-2">
+          <label className="text-sm">
+            Lunch window starts
+            <input className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2" value={settings.booking.lunchWindowStart || "00:00"} onChange={(e) => patchBooking({ lunchWindowStart: e.target.value })} />
+          </label>
+          <label className="text-sm">
+            Lunch window ends
+            <input className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2" value={settings.booking.lunchWindowEnd || "09:00"} onChange={(e) => patchBooking({ lunchWindowEnd: e.target.value })} />
+          </label>
+          <label className="text-sm">
+            Dinner window starts
+            <input className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2" value={settings.booking.dinnerWindowStart || "12:00"} onChange={(e) => patchBooking({ dinnerWindowStart: e.target.value })} />
+          </label>
+          <label className="text-sm">
+            Dinner window ends
+            <input className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2" value={settings.booking.dinnerWindowEnd || "17:00"} onChange={(e) => patchBooking({ dinnerWindowEnd: e.target.value })} />
+          </label>
+        </div>
+        <label className="text-sm">
+          Lunch delivery slots (one per line)
+          <textarea className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2" rows={3} value={(settings.booking.lunchSlots || []).join("\n")} onChange={(e) => patchBooking({ lunchSlots: e.target.value.split("\n").map((slot: string) => slot.trim()).filter(Boolean) })} />
+        </label>
+        <label className="text-sm">
+          Dinner delivery slots (one per line)
+          <textarea className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2" rows={2} value={(settings.booking.dinnerSlots || []).join("\n")} onChange={(e) => patchBooking({ dinnerSlots: e.target.value.split("\n").map((slot: string) => slot.trim()).filter(Boolean) })} />
         </label>
         <label>
-          <input type="checkbox" checked={settings.booking.eveningEnabled} onChange={(e) => setSettings({ ...settings, booking: { ...settings.booking, eveningEnabled: e.target.checked } })} /> Evening enabled
+          <input type="checkbox" checked={settings.booking.morningEnabled} onChange={(e) => patchBooking({ morningEnabled: e.target.checked })} /> Lunch service enabled
         </label>
+        <label>
+          <input type="checkbox" checked={settings.booking.eveningEnabled} onChange={(e) => patchBooking({ eveningEnabled: e.target.checked })} /> Dinner service enabled
+        </label>
+      </section>
+      <section className="mt-8 grid gap-3">
+        <h2 className="font-display text-2xl">Demo tiffin</h2>
+        <label className="text-sm">
+          Demo price (₹)
+          <input type="number" className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2" value={Number(settings.demo?.pricePaise || 8000) / 100} onChange={(e) => patchDemo({ pricePaise: Math.round(Number(e.target.value) * 100) })} />
+        </label>
+        <MenuFields title="Normal Veg items" items={settings.demo?.vegItems || []} onChange={(vegItems) => patchDemo({ vegItems })} />
+        <MenuFields title="Normal Non-Veg items" items={settings.demo?.nonVegItems || []} onChange={(nonVegItems) => patchDemo({ nonVegItems })} />
       </section>
       <section className="mt-8 grid gap-3">
         <h2 className="font-display text-2xl">Subscription</h2>
@@ -138,6 +180,39 @@ export default function SettingsPage() {
           Confirm reset
         </button>
       </section>
+    </div>
+  );
+}
+
+function MenuFields({
+  title,
+  items,
+  onChange,
+}: {
+  title: string;
+  items: { category: string; name: string; quantity: string }[];
+  onChange: (items: { category: string; name: string; quantity: string }[]) => void;
+}) {
+  return (
+    <div>
+      <p className="text-sm font-medium">{title}</p>
+      <div className="mt-2 space-y-2">
+        {items.map((item, index) => (
+          <div key={index} className="grid gap-2 md:grid-cols-4">
+            <input className="rounded bg-black/40 px-2 py-1" value={item.category} placeholder="Rice" onChange={(e) => onChange(items.map((row, i) => (i === index ? { ...row, category: e.target.value } : row)))} />
+            <input className="rounded bg-black/40 px-2 py-1 md:col-span-2" value={item.name} placeholder="Item" onChange={(e) => onChange(items.map((row, i) => (i === index ? { ...row, name: e.target.value } : row)))} />
+            <div className="flex gap-2">
+              <input className="w-full rounded bg-black/40 px-2 py-1" value={item.quantity} placeholder="Qty" onChange={(e) => onChange(items.map((row, i) => (i === index ? { ...row, quantity: e.target.value } : row)))} />
+              <button type="button" className="text-sm text-white/50" onClick={() => onChange(items.filter((_, i) => i !== index))}>
+                Remove
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <button type="button" className="mt-2 text-sm text-rasoi-amber" onClick={() => onChange([...items, { category: "Extra", name: "", quantity: "1" }])}>
+        Add item
+      </button>
     </div>
   );
 }

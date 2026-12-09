@@ -4,6 +4,7 @@ import { nowIst, istDateKey, parseIstDateTime } from "./ist";
 import { getSettings, parseHm } from "./settings";
 import { remainingOf, snapshotCarryForwardForSubscription, writeLedger } from "./ledger";
 import { timingAllows } from "./utils";
+import { bookingWindowStatus } from "./windows";
 
 export type Meal = "MORNING" | "EVENING";
 
@@ -13,14 +14,9 @@ export function activeSubscription(subs: { status: string }[]) {
 
 export async function deadlineFor(meal: Meal, dateKey: string) {
   const settings = await getSettings();
-  const cfg = settings.booking;
-  const hm = meal === "MORNING" ? cfg.morningDeadline : cfg.eveningDeadline;
-  const grace = meal === "MORNING" ? cfg.morningGraceMinutes : cfg.eveningGraceMinutes;
+  const hm = meal === "MORNING" ? settings.booking.lunchWindowEnd : settings.booking.dinnerWindowEnd;
   const { hours, minutes } = parseHm(hm);
-  const total = hours * 60 + minutes + grace;
-  const h = Math.floor(total / 60);
-  const m = total % 60;
-  return parseIstDateTime(dateKey, h, m);
+  return parseIstDateTime(dateKey, hours, minutes);
 }
 
 export async function isMealEnabled(meal: Meal) {
@@ -28,9 +24,14 @@ export async function isMealEnabled(meal: Meal) {
   return meal === "MORNING" ? settings.booking.morningEnabled : settings.booking.eveningEnabled;
 }
 
-export async function isDeadlinePassed(meal: Meal, dateKey: string) {
-  const deadline = await deadlineFor(meal, dateKey);
-  return nowIst().getTime() >= deadline.getTime();
+export async function mealWindow(meal: Meal) {
+  const settings = await getSettings();
+  return bookingWindowStatus(meal, settings.booking, nowIst());
+}
+
+export async function isDeadlinePassed(meal: Meal, _dateKey: string) {
+  const window = await mealWindow(meal);
+  return !window.open;
 }
 
 export async function setDailyBooking(params: {
@@ -38,21 +39,28 @@ export async function setDailyBooking(params: {
   meal: Meal;
   wantsTiffin: boolean;
   serviceDate?: string;
+  deliverySlot?: string;
 }) {
   const serviceDate = params.serviceDate ?? istDateKey();
   const settings = await getSettings();
+  const window = bookingWindowStatus(params.meal, settings.booking, nowIst());
 
   if (!(await isMealEnabled(params.meal))) {
-    return { ok: false as const, error: `${params.meal} service is currently disabled.` };
+    return { ok: false as const, error: `${params.meal === "MORNING" ? "Lunch" : "Dinner"} service is currently disabled by admin.` };
   }
 
-  if (await isDeadlinePassed(params.meal, serviceDate)) {
-    return { ok: false as const, error: "Today's selection is closed for this meal." };
+  if (!window.open) {
+    return { ok: false as const, error: window.message };
+  }
+
+  const deliverySlot = String(params.deliverySlot || "").trim();
+  if (params.wantsTiffin && !window.slots.includes(deliverySlot)) {
+    return { ok: false as const, error: "Choose one of the available delivery time slots." };
   }
 
   const customer = await prisma.customer.findUnique({
     where: { id: params.customerId },
-    include: { subscriptions: { orderBy: { createdAt: "desc" } } },
+    include: { subscriptions: { orderBy: { createdAt: "desc" }, include: { plan: true } } },
   });
   if (!customer || customer.status !== "ACTIVE") {
     return { ok: false as const, error: "Account is not active yet." };
@@ -69,6 +77,21 @@ export async function setDailyBooking(params: {
 
   if (!timingAllows(sub.mealTiming, params.meal)) {
     return { ok: false as const, error: "This meal is not included in your plan." };
+  }
+  if (params.meal === "MORNING" && sub.plan && !sub.plan.lunchEnabled) {
+    return { ok: false as const, error: "Lunch is turned off for your plan." };
+  }
+  if (params.meal === "EVENING" && sub.plan && !sub.plan.dinnerEnabled) {
+    return { ok: false as const, error: "Dinner is turned off for your plan." };
+  }
+  if (serviceDate !== istDateKey()) {
+    return { ok: false as const, error: "Subscription meals can be confirmed for today only." };
+  }
+  if (params.meal === "MORNING" && sub.plan && !sub.plan.lunchEnabled) {
+    return { ok: false as const, error: "Lunch is not included in your plan." };
+  }
+  if (params.meal === "EVENING" && sub.plan && !sub.plan.dinnerEnabled) {
+    return { ok: false as const, error: "Dinner is not included in your plan." };
   }
 
   try {
@@ -107,7 +130,10 @@ export async function setDailyBooking(params: {
       const booking = existing
         ? await tx.dailyBooking.update({
             where: { id: existing.id },
-            data: { wantsTiffin: params.wantsTiffin },
+            data: {
+              wantsTiffin: params.wantsTiffin,
+              deliverySlot: params.wantsTiffin ? deliverySlot : null,
+            },
           })
         : await tx.dailyBooking.create({
             data: {
@@ -116,6 +142,7 @@ export async function setDailyBooking(params: {
               serviceDate,
               meal: params.meal,
               wantsTiffin: params.wantsTiffin,
+              deliverySlot: params.wantsTiffin ? deliverySlot : null,
             },
           });
 

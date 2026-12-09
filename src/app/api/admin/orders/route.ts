@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { istDateKey } from "@/lib/ist";
+import { istDateKey, weekdayKey } from "@/lib/ist";
+import { parseMenuConfig } from "@/lib/plan-config";
 import { csvEscape, remainingTiffins } from "@/lib/utils";
 import { writeAudit } from "@/lib/audit";
 
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
     },
     include: {
       customer: { include: { addresses: true } },
-      subscription: { include: { plan: true } },
+      subscription: { include: { plan: { include: { nonVegDishes: true } } } },
     },
     orderBy: { createdAt: "asc" },
   });
@@ -37,24 +38,38 @@ export async function GET(req: NextRequest) {
     );
   });
 
-  const rows = filtered.map((b) => ({
-    id: b.id,
-    meal: b.meal,
-    name: b.customer.fullName,
-    phone: b.customer.phone,
-    address: b.customer.addresses.find((a) => a.isPrimary)?.line || b.customer.addresses[0]?.line || "",
-    plan: b.subscription.plan.name,
-    food: b.customer.foodPreference,
-    kitchenStatus: b.kitchenStatus,
-    remaining: remainingTiffins(b.subscription.allowance, b.subscription.usedTiffins),
-  }));
+  const day = weekdayKey(date);
+  const rows = filtered.map((b) => {
+    const mealName = b.meal === "MORNING" ? "LUNCH" : "DINNER";
+    const menu = parseMenuConfig(b.subscription.plan.menuConfig);
+    const notes = menu.specialDays
+      .filter((item) => item.enabled && item.day === day && item.meal === mealName)
+      .map((item) => item.note)
+      .filter(Boolean);
+    const dishes = b.subscription.plan.nonVegDishes
+      .filter((dish) => dish.meal === mealName && (dish.dayOfWeek === day || dish.dayOfWeek === "ANY"))
+      .map((dish) => `${dish.name} × ${dish.quantity}`);
+    return {
+      id: b.id,
+      meal: b.meal,
+      name: b.customer.fullName,
+      phone: b.customer.phone,
+      address: b.customer.addresses.find((a) => a.isPrimary)?.line || b.customer.addresses[0]?.line || "",
+      plan: b.subscription.plan.name,
+      food: b.customer.foodPreference,
+      kitchenStatus: b.kitchenStatus,
+      deliverySlot: b.deliverySlot || "",
+      remaining: remainingTiffins(b.subscription.allowance, b.subscription.usedTiffins),
+      special: [...notes, ...dishes].join(" · "),
+    };
+  });
 
   if (exportCsv) {
-    const header = ["Meal", "Name", "Phone", "Address", "Plan", "Food", "Status", "Remaining"];
+    const header = ["Meal", "Name", "Phone", "Address", "Plan", "Food", "Slot", "Special", "Status", "Remaining"];
     const csv = [
       header.join(","),
       ...rows.map((r) =>
-        [r.meal, r.name, r.phone, r.address, r.plan, r.food, r.kitchenStatus, r.remaining]
+        [r.meal, r.name, r.phone, r.address, r.plan, r.food, r.deliverySlot, r.special, r.kitchenStatus, r.remaining]
           .map(csvEscape)
           .join(","),
       ),

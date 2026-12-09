@@ -11,6 +11,15 @@ export function istDateKey(date = nowIst()) {
   return `${y}-${m}-${d}`;
 }
 
+/** Weekday for a YYYY-MM-DD service date, independent of the server timezone. */
+export function weekdayKey(dateKey: string) {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return new Date(Date.UTC(y, (m || 1) - 1, d || 1, 12)).toLocaleDateString("en-US", {
+    weekday: "long",
+    timeZone: "UTC",
+  }).toUpperCase();
+}
+
 export function istMonthKey(date: Date = nowIst()) {
   const ist = new Date(date.toLocaleString("en-US", { timeZone: TZ }));
   return `${ist.getFullYear()}-${String(ist.getMonth() + 1).padStart(2, "0")}`;

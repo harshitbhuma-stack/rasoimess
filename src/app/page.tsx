@@ -5,20 +5,11 @@ import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { FoodScene } from "@/components/FoodScene";
-import { formatINRFromPaise } from "@/lib/utils";
-
-type Plan = {
-  id: string;
-  name: string;
-  description: string;
-  pricePaise: number;
-  foodPreference: string;
-  mealTiming: string;
-  tiffinAllowance: number;
-};
+import { DemoBookingForm } from "@/components/DemoBookingForm";
+import { PlanShowcase, type ShowcasePlan } from "@/components/PlanShowcase";
 
 export default function HomePage() {
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const [plans, setPlans] = useState<ShowcasePlan[]>([]);
   const [copy, setCopy] = useState({
     heroHeading: "Delicious Food. Daily Convenience.",
     heroSubheading: "Your daily meals, managed with a smarter and simpler tiffin subscription.",
@@ -27,6 +18,8 @@ export default function HomePage() {
     developerCredit: "Made with ❤️ by HKS Web Development Company",
     developerPhone: "9406112110",
     footerText: "",
+    demoPriceLabel: "₹80",
+    bookingHours: { lunch: "12:00 AM to 9:00 AM IST", dinner: "12:00 PM to 5:00 PM IST" },
   });
 
   useEffect(() => {
@@ -36,12 +29,9 @@ export default function HomePage() {
       .catch(() => {});
     fetch("/api/settings/public")
       .then((r) => r.json())
-      .then(setCopy)
+      .then((data) => setCopy((current) => ({ ...current, ...data })))
       .catch(() => {});
   }, []);
-
-  const veg = plans.filter((p) => p.foodPreference === "VEG");
-  const nonveg = plans.filter((p) => p.foodPreference === "NONVEG");
 
   return (
     <main className="relative overflow-hidden">
@@ -73,6 +63,9 @@ export default function HomePage() {
             <Link href="/register" className="rounded-full bg-rasoi-red px-6 py-3">
               New Customer Registration
             </Link>
+            <Link href="/demo" className="rounded-full border border-rasoi-green/50 px-6 py-3 text-rasoi-green">
+              Demo tiffin {copy.demoPriceLabel || "₹80"}
+            </Link>
           </div>
           <p className="mt-6 text-sm text-amber-100/60">Owner: {copy.ownerPhone}</p>
         </div>
@@ -102,24 +95,20 @@ export default function HomePage() {
         <p className="mt-2 max-w-2xl text-amber-50/55">
           Database-driven pricing. One-time prices are configured separately — never auto-halved.
         </p>
-        <h3 className="mt-10 font-display text-2xl text-rasoi-green">Veg plans</h3>
-        <div className="mt-4 grid gap-4 md:grid-cols-4">
-          {veg.map((p) => (
-            <PlanCard key={p.id} plan={p} />
-          ))}
-        </div>
-        <h3 className="mt-10 font-display text-2xl text-rasoi-orange">Non-veg plans</h3>
-        <div className="mt-4 grid gap-4 md:grid-cols-3">
-          {nonveg.map((p) => (
-            <PlanCard key={p.id} plan={p} />
-          ))}
-        </div>
+        <PlanShowcase plans={plans} />
+        <a href="#demo" className="mt-8 inline-block rounded-full border border-rasoi-amber/40 px-6 py-3 text-rasoi-amber">
+          Book a demo tiffin · {copy.demoPriceLabel || "₹80"}
+        </a>
+      </section>
+
+      <section id="demo" className="mx-auto max-w-6xl px-4 py-8">
+        <DemoBookingForm />
       </section>
 
       <section id="how" className="mx-auto grid max-w-6xl gap-6 px-4 py-16 md:grid-cols-3">
         {[
           { n: "01", t: "Subscribe", d: "Pick veg or non-veg, one-time (30) or two-time (60). Unused tiffins carry forward until you eat them." },
-          { n: "02", t: "Confirm daily", d: "Before 9:10 AM and 5:10 PM (IST + grace), tap YES or NO. Skipped meals stay in your balance." },
+          { n: "02", t: "Confirm daily", d: `Lunch bookings are accepted ${copy.bookingHours?.lunch || "from midnight to 9:00 AM IST"}. Dinner bookings are accepted ${copy.bookingHours?.dinner || "from 12:00 PM to 5:00 PM IST"}. Both sections stay visible.` },
           { n: "03", t: "We cook & deliver", d: "Admin sees every confirmed tiffin with address, veg/non-veg split, and kitchen status." },
         ].map((s) => (
           <div key={s.t} className="glass rounded-[1.75rem] p-7 transition hover:-translate-y-1">
@@ -132,12 +121,16 @@ export default function HomePage() {
 
       <section className="mx-auto grid max-w-6xl gap-6 px-4 py-8 md:grid-cols-2">
         <div className="glass h-full rounded-[2rem] p-8">
-          <h3 className="font-display text-3xl">Morning service</h3>
-          <p className="mt-2 text-amber-50/70">Confirm by 9:00 AM plus a 10-minute grace window. After that, the choice is locked.</p>
+          <h3 className="font-display text-3xl">Lunch booking</h3>
+          <p className="mt-2 text-amber-50/70">
+            Open {copy.bookingHours?.lunch || "12:00 AM to 9:00 AM IST"}. Slots stay on screen when the window is closed.
+          </p>
         </div>
         <div className="glass h-full rounded-[2rem] p-8">
-          <h3 className="font-display text-3xl">Evening service</h3>
-          <p className="mt-2 text-amber-50/70">Confirm by 5:00 PM plus grace. Morning and evening are independent bookings.</p>
+          <h3 className="font-display text-3xl">Dinner booking</h3>
+          <p className="mt-2 text-amber-50/70">
+            Open {copy.bookingHours?.dinner || "12:00 PM to 5:00 PM IST"}. Lunch and dinner are booked separately.
+          </p>
         </div>
       </section>
 
@@ -166,7 +159,7 @@ export default function HomePage() {
             ["What if I skip a day?", "Tap NO before the deadline. That tiffin stays in your remaining balance and carries into the next calendar month."],
             ["Do unused tiffins expire?", "No. The package is consumption-based. A new month never resets or expires remaining tiffins."],
             ["How do I log in?", "Use your registered mobile number, then confirm with OTP on this screen or by SMS."],
-            ["When does booking close?", "Morning 9:00 AM + grace, evening 5:00 PM + grace, using India Standard Time on the server."],
+            ["When does booking close?", `Lunch is accepted ${copy.bookingHours?.lunch || "from 12:00 AM to 9:00 AM IST"}. Dinner is accepted ${copy.bookingHours?.dinner || "from 12:00 PM to 5:00 PM IST"}. The form stays visible outside those hours and shows a closed message.`],
           ].map(([q, a]) => (
             <details key={q} className="glass rounded-2xl p-5">
               <summary className="cursor-pointer font-medium">{q}</summary>
@@ -194,21 +187,3 @@ export default function HomePage() {
   );
 }
 
-function PlanCard({ plan }: { plan: Plan }) {
-  return (
-    <div className="glass group rounded-[1.6rem] p-5 transition hover:-translate-y-1 hover:shadow-glow">
-      <p className="text-[11px] uppercase tracking-[0.22em] text-rasoi-amber/80">
-        {plan.mealTiming === "BOTH" ? "Two-time" : "One-time"} · {plan.tiffinAllowance} tiffins
-      </p>
-      <h4 className="mt-2 font-display text-2xl">{plan.name}</h4>
-      <p className="mt-1 text-sm text-amber-50/55">{plan.description}</p>
-      <p className="mt-4 font-display text-3xl text-rasoi-amber">{formatINRFromPaise(plan.pricePaise)}</p>
-      <Link
-        href={`/register?plan=${plan.id}`}
-        className="mt-4 inline-block rounded-full bg-rasoi-red px-4 py-2 text-sm group-hover:bg-gradient-to-r group-hover:from-rasoi-orange group-hover:to-rasoi-amber group-hover:text-black"
-      >
-        Choose plan
-      </Link>
-    </div>
-  );
-}

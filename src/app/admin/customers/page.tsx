@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import Link from "next/link";
+import { istDateKey } from "@/lib/ist";
 
 export default function CustomersPage() {
   const [q, setQ] = useState("");
@@ -16,7 +17,7 @@ export default function CustomersPage() {
     planId: "",
     mealTiming: "BOTH",
     allowance: 60,
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: istDateKey(),
     endDate: "",
     amountPaid: "",
     notes: "",
