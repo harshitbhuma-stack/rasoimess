@@ -50,7 +50,7 @@ export default function AdminHome() {
       </div>
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <div className="glass rounded-2xl p-5">
-          <p>Today's payments</p>
+          <p>Today&apos;s payments</p>
           <p className="font-display text-4xl text-rasoi-green">{formatINRFromPaise(stats.todayPaymentsPaise)}</p>
         </div>
         <div className="glass rounded-2xl p-5">

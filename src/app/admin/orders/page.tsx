@@ -90,7 +90,7 @@ export default function OrdersPage() {
 
   return (
     <div>
-      <h1 className="font-display text-4xl">Today's tiffin orders</h1>
+      <h1 className="font-display text-4xl">Today&apos;s tiffin orders</h1>
       <div className="mt-4 flex flex-wrap gap-3">
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-xl bg-black/40 px-3 py-2" />
         <input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className="rounded-xl bg-black/40 px-3 py-2" />

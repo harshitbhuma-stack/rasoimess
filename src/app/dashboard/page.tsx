@@ -277,7 +277,7 @@ function MealPanel({
       <p className="mt-2 text-lg">{question}</p>
       {closed ? (
         <p className="mt-6 rounded-xl bg-black/40 p-4 text-white/70">
-          Today's selection is closed. Saved choice: {selection === undefined ? "none" : selection ? "YES" : "NO"}
+          Today&apos;s selection is closed. Saved choice: {selection === undefined ? "none" : selection ? "YES" : "NO"}
         </p>
       ) : (
         <div className="mt-6 grid grid-cols-2 gap-3">
@@ -293,7 +293,7 @@ function MealPanel({
             onClick={onNo}
             className="rounded-2xl bg-rasoi-red py-6 text-lg font-bold disabled:opacity-40"
           >
-            ✕ NO, I DON'T NEED TIFFIN
+            ✕ NO, I DON&apos;T NEED TIFFIN
           </button>
         </div>
       )}
