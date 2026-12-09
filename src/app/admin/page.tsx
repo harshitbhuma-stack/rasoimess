@@ -21,8 +21,8 @@ export default function AdminHome() {
     ["Total customers", stats.totalCustomers],
     ["Active", stats.activeCustomers],
     ["Pending registrations", stats.pendingRegistrations],
-    ["Morning tiffins today", stats.morningToday],
-    ["Evening tiffins today", stats.eveningToday],
+    ["Lunch scheduled today", stats.morningToday],
+    ["Dinner scheduled today", stats.eveningToday],
     ["Consumed this month", stats.consumedThisMonth],
     ["Remaining tiffins", stats.remainingTiffins],
     ["Carried-forward tiffins", stats.carriedForwardTiffins],
@@ -30,10 +30,10 @@ export default function AdminHome() {
   ];
 
   const chart = [
-    { name: "Morning veg", n: stats.morningVeg },
-    { name: "Morning non-veg", n: stats.morningNonVeg },
-    { name: "Evening veg", n: stats.eveningVeg },
-    { name: "Evening non-veg", n: stats.eveningNonVeg },
+    { name: "Lunch veg", n: stats.morningVeg },
+    { name: "Lunch non-veg", n: stats.morningNonVeg },
+    { name: "Dinner veg", n: stats.eveningVeg },
+    { name: "Dinner non-veg", n: stats.eveningNonVeg },
   ];
 
   return (

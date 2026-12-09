@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireCustomer } from "@/lib/auth";
-import { setDailyBooking, type Meal } from "@/lib/booking";
+import { type Meal } from "@/lib/booking";
+import { MEAL_DINNER, MEAL_LUNCH, restoreCustomerMeal, skipCustomerMeals } from "@/lib/daily-meals";
 import { istDateKey } from "@/lib/ist";
 import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings";
@@ -38,20 +39,10 @@ export async function POST(req: NextRequest) {
   if (meal !== "MORNING" && meal !== "EVENING") {
     return NextResponse.json({ error: "Invalid meal" }, { status: 400 });
   }
-  const result = await setDailyBooking({
-    customerId: auth.customer.id,
-    meal,
-    wantsTiffin: Boolean(body.wantsTiffin),
-    deliverySlot: body.deliverySlot,
-  });
-  if (!result.ok) {
-    return NextResponse.json({ error: result.error, code: "code" in result ? result.code : undefined }, { status: 400 });
-  }
-  return NextResponse.json({
-    ok: true,
-    booking: result.booking,
-    message: body.wantsTiffin
-      ? "Tiffin confirmed. One meal has been counted from your allowance."
-      : "Marked as not needed. No tiffin deducted.",
-  });
+  const service = meal === "EVENING" ? MEAL_DINNER : MEAL_LUNCH;
+  const result = body.wantsTiffin
+    ? await restoreCustomerMeal(auth.customer.id, service)
+    : await skipCustomerMeals(auth.customer.id, service);
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
+  return NextResponse.json({ ok: true, message: result.message });
 }

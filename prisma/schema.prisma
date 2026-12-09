@@ -60,6 +60,7 @@ model Customer {
   otps             OtpChallenge[]
   planChangeReqs   PlanChangeRequest[]
   carryForwards    SubscriptionCarryForwardHistory[]
+  dailyMeals       DailyMealRecord[]
 
   @@index([status])
   @@map("customers")
@@ -370,6 +371,29 @@ model DemoBooking {
   @@index([customerName])
   @@index([status, deliveryDate])
   @@map("demo_bookings")
+}
+
+/// One row per customer, date, and meal. Missing a skip means the tiffin stays scheduled.
+model DailyMealRecord {
+  id         String    @id @default(cuid())
+  customerId String    @map("customer_id")
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  mealDate   String    @map("meal_date")
+  /// Lunch or Dinner
+  mealType   String    @map("meal_type")
+  /// Veg or Non-Veg
+  foodType   String    @map("food_type")
+  /// Scheduled, Skipped, or Cancelled
+  status     String    @default("Scheduled")
+  countedAt  DateTime? @map("counted_at")
+  note       String?   @db.Text
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@unique([customerId, mealDate, mealType], map: "daily_meal_records_customer_date_meal")
+  @@index([mealDate, mealType, status])
+  @@index([customerId, mealDate])
+  @@map("daily_meal_records")
 }
 
 model RateLimitHit {

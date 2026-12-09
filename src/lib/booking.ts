@@ -209,6 +209,33 @@ export async function setDailyBooking(params: {
       return tx.dailyBooking.findUnique({ where: { id: booking.id } });
     });
 
+    if (result) {
+      const mealType = params.meal === "EVENING" ? "Dinner" : "Lunch";
+      const foodType = customer.foodPreference === "NONVEG" ? "Non-Veg" : "Veg";
+      await prisma.dailyMealRecord.upsert({
+        where: {
+          customerId_mealDate_mealType: {
+            customerId: customer.id,
+            mealDate: serviceDate,
+            mealType,
+          },
+        },
+        create: {
+          customerId: customer.id,
+          mealDate: serviceDate,
+          mealType,
+          foodType,
+          status: params.wantsTiffin ? "Scheduled" : "Skipped",
+          countedAt: result.deducted ? new Date() : null,
+          note: params.wantsTiffin ? "Confirmed from booking" : "Skipped from booking",
+        },
+        update: {
+          status: params.wantsTiffin ? "Scheduled" : "Skipped",
+          countedAt: result.deducted ? new Date() : null,
+          note: params.wantsTiffin ? "Confirmed from booking" : "Skipped from booking",
+        },
+      });
+    }
     return { ok: true as const, booking: result };
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";

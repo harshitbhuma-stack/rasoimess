@@ -3,12 +3,14 @@ import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { istDateKey, monthRangeIst, nowIst } from "@/lib/ist";
 import { snapshotAllCarryForwards } from "@/lib/ledger";
+import { runDailyMealCycle } from "@/lib/daily-meals";
 
 export async function GET() {
   const auth = await requireAdmin();
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   await snapshotAllCarryForwards();
+  await runDailyMealCycle();
   const today = istDateKey();
   const n = nowIst();
   const { start, end } = monthRangeIst(n.getFullYear(), n.getMonth() + 1);
@@ -33,24 +35,10 @@ export async function GET() {
     prisma.customer.count({ where: { archivedAt: null } }),
     prisma.customer.count({ where: { status: "ACTIVE", archivedAt: null } }),
     prisma.customer.count({ where: { status: "PENDING", archivedAt: null } }),
-    prisma.dailyBooking.count({ where: { serviceDate: today, meal: "MORNING", wantsTiffin: true } }),
-    prisma.dailyBooking.count({ where: { serviceDate: today, meal: "EVENING", wantsTiffin: true } }),
-    prisma.dailyBooking.count({
-      where: {
-        serviceDate: today,
-        meal: "MORNING",
-        wantsTiffin: true,
-        customer: { foodPreference: "VEG" },
-      },
-    }),
-    prisma.dailyBooking.count({
-      where: {
-        serviceDate: today,
-        meal: "EVENING",
-        wantsTiffin: true,
-        customer: { foodPreference: "VEG" },
-      },
-    }),
+    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Lunch", status: "Scheduled" } }),
+    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Dinner", status: "Scheduled" } }),
+    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Lunch", status: "Scheduled", foodType: "Veg" } }),
+    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Dinner", status: "Scheduled", foodType: "Veg" } }),
     prisma.tiffinTransaction.aggregate({
       where: { createdAt: { gte: start, lt: end }, delta: { lt: 0 } },
       _sum: { delta: true },
