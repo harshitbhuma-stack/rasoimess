@@ -1,0 +1,101 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --rasoi-red: #8b0d1e;
+  --rasoi-orange: #e8a04a;
+  --rasoi-green: #3d9b6a;
+  --gold: #e8c47a;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 80% -10%, rgba(139, 13, 30, 0.35), transparent 55%),
+    radial-gradient(900px 500px at -10% 20%, rgba(232, 160, 74, 0.12), transparent 50%),
+    #070605;
+  color: #f8efe4;
+}
+
+body::before {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+}
+
+.glass {
+  background: linear-gradient(180deg, rgba(255, 245, 230, 0.08), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(232, 196, 122, 0.18);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+}
+
+.gold-line {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(232, 196, 122, 0.7), transparent);
+}
+
+.plate-glow {
+  background: radial-gradient(circle, rgba(232, 196, 122, 0.28) 0%, rgba(139, 13, 30, 0.12) 42%, transparent 70%);
+  filter: blur(12px);
+  animation: pulseGlow 6s ease-in-out infinite;
+}
+
+.skeleton {
+  @apply animate-pulse rounded-xl bg-white/10;
+}
+
+.eyebrow {
+  letter-spacing: 0.32em;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: #e8c47a;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(#8b0d1e, #e8a04a);
+  border-radius: 8px;
+}
+
+@keyframes floaty {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.2;
+  }
+  50% {
+    transform: translateY(-18px);
+    opacity: 0.75;
+  }
+}
+
+@keyframes pulseGlow {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@media print {
+  aside,
+  .fixed {
+    display: none !important;
+  }
+}
