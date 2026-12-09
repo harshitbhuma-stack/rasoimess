@@ -23,16 +23,14 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-40 border-b border-amber-200/10 bg-[#070605]/75 backdrop-blur-2xl">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-        <Link href="/" className="flex items-center gap-3">
-          {logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={logo} alt={name} className="h-11 w-11 rounded-full object-cover ring-1 ring-amber-200/40" />
-          ) : (
-            <span className="grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-rasoi-red to-rasoi-orange font-display text-lg text-amber-50 shadow-glow">
-              R
-            </span>
-          )}
-          <span className="font-display text-2xl tracking-[0.12em]">{name}</span>
+        <Link href="/" className="flex min-w-0 items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={logo || "/images/rasoi-logo.jpg"}
+            alt={name}
+            className="h-14 w-14 shrink-0 rounded-full object-cover object-center ring-2 ring-amber-200/50 sm:h-16 sm:w-16"
+          />
+          <span className="truncate font-display text-xl tracking-[0.12em] sm:text-2xl">{name}</span>
         </Link>
         <nav className="hidden items-center gap-7 text-[13px] uppercase tracking-[0.18em] text-amber-50/70 md:flex">
           <a href="#plans" className="hover:text-rasoi-amber">
