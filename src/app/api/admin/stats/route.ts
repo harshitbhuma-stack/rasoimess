@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { istDateKey, monthRangeIst, nowIst } from "@/lib/ist";
+import { istDateKey, istMidnight, monthRangeIst, nowIst } from "@/lib/ist";
 import { snapshotAllCarryForwards } from "@/lib/ledger";
 import { runDailyMealCycle } from "@/lib/daily-meals";
 
@@ -14,8 +14,7 @@ export async function GET() {
   const today = istDateKey();
   const n = nowIst();
   const { start, end } = monthRangeIst(n.getFullYear(), n.getMonth() + 1);
-  const dayStart = new Date();
-  dayStart.setHours(0, 0, 0, 0);
+  const dayStart = istMidnight(today);
 
   const [
     totalCustomers,
@@ -35,28 +34,28 @@ export async function GET() {
     prisma.customer.count({ where: { archivedAt: null } }),
     prisma.customer.count({ where: { status: "ACTIVE", archivedAt: null } }),
     prisma.customer.count({ where: { status: "PENDING", archivedAt: null } }),
-    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Lunch", status: "Scheduled" } }),
-    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Dinner", status: "Scheduled" } }),
-    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Lunch", status: "Scheduled", foodType: "Veg" } }),
-    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Dinner", status: "Scheduled", foodType: "Veg" } }),
+    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Lunch", status: "Scheduled", customer: { archivedAt: null, status: "ACTIVE" } } }),
+    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Dinner", status: "Scheduled", customer: { archivedAt: null, status: "ACTIVE" } } }),
+    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Lunch", status: "Scheduled", foodType: "Veg", customer: { archivedAt: null, status: "ACTIVE" } } }),
+    prisma.dailyMealRecord.count({ where: { mealDate: today, mealType: "Dinner", status: "Scheduled", foodType: "Veg", customer: { archivedAt: null, status: "ACTIVE" } } }),
     prisma.tiffinTransaction.aggregate({
-      where: { createdAt: { gte: start, lt: end }, delta: { lt: 0 } },
+      where: { createdAt: { gte: start, lt: end }, delta: { lt: 0 }, customer: { archivedAt: null } },
       _sum: { delta: true },
     }),
     prisma.subscription.findMany({
-      where: { status: { in: ["ACTIVE", "LOCKED"] } },
+      where: { status: { in: ["ACTIVE", "LOCKED"] }, customer: { archivedAt: null } },
       select: { allowance: true, usedTiffins: true, carriedForward: true },
     }),
     prisma.payment.aggregate({
-      where: { status: "PAID", paidAt: { gte: dayStart } },
+      where: { status: "PAID", paidAt: { gte: dayStart }, customer: { archivedAt: null } },
       _sum: { amountPaise: true },
     }),
     prisma.payment.aggregate({
-      where: { status: "PAID", paidAt: { gte: start, lt: end } },
+      where: { status: "PAID", paidAt: { gte: start, lt: end }, customer: { archivedAt: null } },
       _sum: { amountPaise: true },
     }),
-    prisma.subscription.count({ where: { status: { in: ["PENDING", "LOCKED"] } } }),
-    prisma.subscription.count({ where: { status: "LOCKED", lockedReason: "ALLOWANCE_EXHAUSTED" } }),
+    prisma.subscription.count({ where: { status: { in: ["PENDING", "LOCKED"] }, customer: { archivedAt: null } } }),
+    prisma.subscription.count({ where: { status: "LOCKED", lockedReason: "ALLOWANCE_EXHAUSTED", customer: { archivedAt: null } } }),
   ]);
 
   const remainingTiffins = remainingAgg.reduce((a, s) => a + Math.max(0, s.allowance - s.usedTiffins), 0);

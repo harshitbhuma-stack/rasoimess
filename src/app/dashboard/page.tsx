@@ -6,9 +6,23 @@ import toast from "react-hot-toast";
 import { useRouter } from "next/navigation";
 import { formatINRFromPaise } from "@/lib/utils";
 import { ManageTodayTiffin } from "@/components/ManageTodayTiffin";
+import { StatusPill } from "@/components/StatusPill";
+
+type Vacation = {
+  id: string;
+  startDate: string;
+  endDate: string;
+  reason: string | null;
+  status: string;
+};
 
 type Me = {
-  customer: { fullName: string; status: string; mealTiming: string; foodPreference: string };
+  portalStatus?: string;
+  serviceStartDate?: string;
+  lastDeliveryDate?: string | null;
+  today?: string;
+  vacations?: Vacation[];
+  customer: { fullName: string; status: string; mealTiming: string; foodPreference: string; paymentStatus?: string; planKind?: string };
   subscription: null | {
     planName: string;
     status: string;
@@ -33,6 +47,8 @@ type Me = {
 export default function DashboardPage() {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
+  const [vacation, setVacation] = useState({ startDate: "", endDate: "", reason: "" });
+  const [showVacation, setShowVacation] = useState(false);
   const router = useRouter();
 
   const load = useCallback(async () => {
@@ -99,6 +115,9 @@ export default function DashboardPage() {
         <div>
           <p className="text-sm text-white/50">Customer portal</p>
           <h1 className="font-display text-4xl">Welcome, {me.customer.fullName}</h1>
+          <div className="mt-2">
+            <StatusPill status={me.portalStatus || me.customer.status} />
+          </div>
         </div>
         <button
           onClick={async () => {
@@ -135,15 +154,38 @@ export default function DashboardPage() {
 
       <div className="mt-4 grid gap-4 md:grid-cols-3">
         <div className="glass rounded-2xl p-5">
-          Status: <b>{sub?.status || me.customer.status}</b>
+          Service: <b>{me.portalStatus || me.customer.status}</b>
         </div>
         <div className="glass rounded-2xl p-5">
-          Food: <b>{me.customer.foodPreference}</b>
+          Food: <b>{me.customer.foodPreference === "NONVEG" ? "Non-veg" : "Veg"}</b>
+          <p className="mt-1 text-sm text-white/50">
+            {me.customer.mealTiming === "MORNING" ? "Lunch · morning tiffin" : me.customer.mealTiming === "EVENING" ? "Dinner · evening tiffin" : "Lunch and dinner"}
+          </p>
         </div>
         <div className="glass rounded-2xl p-5">
-          Payment: <b>{exhausted ? "Renewal due" : "No renewal needed"}</b>
+          Started: <b>{me.serviceStartDate || "—"}</b>
+          <p className="mt-1 text-sm text-white/50">Last delivery {me.lastDeliveryDate || "—"}</p>
         </div>
       </div>
+
+      {me.portalStatus === "Vacation" && (
+        <div className="mt-6 rounded-3xl border border-sky-300/40 bg-sky-400/10 p-6">
+          <h2 className="font-display text-3xl">Vacation mode is on</h2>
+          <p className="mt-2 text-white/70">Tiffins are not counted on these days, and you are off the delivery list. Service resumes on its own after the end date.</p>
+        </div>
+      )}
+      {me.portalStatus === "Paused" && (
+        <div className="mt-6 rounded-3xl border border-amber-300/40 bg-amber-400/10 p-6">
+          <h2 className="font-display text-3xl">Tiffin service is paused</h2>
+          <p className="mt-2 text-white/70">The mess has stopped this account. It starts again only when they unlock it. A vacation end date does not resume a paused account.</p>
+        </div>
+      )}
+      {me.portalStatus === "Payment Pending" && (
+        <div className="mt-6 rounded-3xl border border-orange-300/40 bg-orange-400/10 p-6">
+          <h2 className="font-display text-3xl">Payment is pending</h2>
+          <p className="mt-2 text-white/70">Your tiffin service stays as it is until the mess updates the payment.</p>
+        </div>
+      )}
 
       {sub && !exhausted && (
         <div className="mt-6 rounded-3xl border border-rasoi-green/40 bg-rasoi-green/10 p-6">
@@ -163,7 +205,77 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <ManageTodayTiffin active={me.customer.status === "ACTIVE" && !exhausted} onChanged={load} />
+      <ManageTodayTiffin active={me.customer.status === "ACTIVE" && me.portalStatus !== "Vacation" && !exhausted} onChanged={load} />
+
+      <section className="mt-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-3xl">Pause tiffin / vacation mode</h2>
+          <button className="rounded-full bg-rasoi-orange px-5 py-2 font-semibold text-black" onClick={() => setShowVacation((open) => !open)}>
+            {showVacation ? "Close" : "Pause tiffin / vacation mode"}
+          </button>
+        </div>
+        <p className="mt-2 max-w-3xl text-sm text-white/60">
+          Choose the dates you will be away. The mess confirms the request. Approved days are not delivered and are not deducted. Counting starts again the day after the end date. This is separate from a pause set by the mess.
+        </p>
+        {showVacation && (
+          <form
+            className="glass mt-4 grid gap-3 rounded-3xl p-5 md:grid-cols-4"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const res = await fetch("/api/vacations", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(vacation),
+              });
+              const data = await res.json();
+              if (!res.ok) return toast.error(data.error || "Could not save vacation");
+              toast.success("Vacation request sent");
+              setVacation({ startDate: "", endDate: "", reason: "" });
+              setShowVacation(false);
+              load();
+            }}
+          >
+            <label className="grid gap-1 text-sm">
+              Start date
+              <input type="date" required className="rounded-xl bg-black/40 px-3 py-2" value={vacation.startDate} onChange={(e) => setVacation({ ...vacation, startDate: e.target.value })} />
+            </label>
+            <label className="grid gap-1 text-sm">
+              End date
+              <input type="date" required className="rounded-xl bg-black/40 px-3 py-2" value={vacation.endDate} onChange={(e) => setVacation({ ...vacation, endDate: e.target.value })} />
+            </label>
+            <label className="grid gap-1 text-sm md:col-span-2">
+              Reason (optional)
+              <input className="rounded-xl bg-black/40 px-3 py-2" value={vacation.reason} onChange={(e) => setVacation({ ...vacation, reason: e.target.value })} />
+            </label>
+            <button className="rounded-full bg-white/10 px-4 py-2 md:col-span-4 md:justify-self-start">Submit request</button>
+          </form>
+        )}
+        <div className="mt-4 space-y-2">
+          {(me.vacations || []).map((row) => (
+            <div key={row.id} className="glass flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 text-sm">
+              <div>
+                <p className="font-semibold">{row.startDate} → {row.endDate}</p>
+                <p className="text-white/50">{row.status}{row.reason ? ` · ${row.reason}` : ""}</p>
+              </div>
+              {row.status === "PENDING" && (
+                <button
+                  className="rounded-full bg-white/10 px-3 py-1"
+                  onClick={async () => {
+                    const res = await fetch(`/api/vacations/${row.id}`, { method: "DELETE" });
+                    const data = await res.json();
+                    if (!res.ok) return toast.error(data.error || "Could not cancel");
+                    toast.success("Request cancelled");
+                    load();
+                  }}
+                >
+                  Cancel request
+                </button>
+              )}
+            </div>
+          ))}
+          {!me.vacations?.length && <p className="text-sm text-white/45">No upcoming or previous vacation periods.</p>}
+        </div>
+      </section>
 
       <section className="mt-10">
         <h2 className="font-display text-3xl">Recent orders</h2>

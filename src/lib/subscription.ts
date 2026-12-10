@@ -80,10 +80,13 @@ export async function activateNextCycle(params: {
       data: { subscriptionId: next.id, status: "PAID", paidAt: new Date() },
     });
 
-    await tx.customer.update({
-      where: { id: customer.id },
-      data: { status: "ACTIVE" },
-    });
+    const owner = await tx.customer.findUnique({ where: { id: customer.id }, select: { status: true } });
+    if (owner && owner.status !== "PAUSED") {
+      await tx.customer.update({
+        where: { id: customer.id },
+        data: { status: "ACTIVE" },
+      });
+    }
 
     return next;
   });

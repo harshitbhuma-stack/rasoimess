@@ -5,6 +5,7 @@ import { getSettings } from "./settings";
 import { remainingOf, writeLedger } from "./ledger";
 import { clockMinutes, istClockMinutes } from "./windows";
 import { writeAudit } from "./audit";
+import { approvedVacationsFor, dateCovered, deliveryBlockReason } from "./vacation";
 
 export const MEAL_LUNCH = "Lunch";
 export const MEAL_DINNER = "Dinner";
@@ -74,11 +75,49 @@ async function activePackages(today: string) {
     where: { status: "ACTIVE", customer: { status: "ACTIVE", archivedAt: null } },
     include: { plan: true, customer: true },
   });
-  return subs.filter((sub) => remainingOf(sub) > 0 && inSubscriptionPeriod(sub, today));
+  const vacations = await approvedVacationsFor(subs.map((sub) => sub.customerId));
+  return subs.filter(
+    (sub) => remainingOf(sub) > 0 && inSubscriptionPeriod(sub, today) && !dateCovered(vacations, sub.customerId, today),
+  );
+}
+
+/** Cancels uncounted meals when the account is paused, away, or archived. */
+export async function suppressHeldMeals(day: string) {
+  const rows = await prisma.dailyMealRecord.findMany({
+    where: { mealDate: day, status: STATUS_SCHEDULED, countedAt: null },
+    select: { id: true, customerId: true },
+  });
+  if (!rows.length) return 0;
+  const ids = [...new Set(rows.map((row) => row.customerId))];
+  const [customers, vacations] = await Promise.all([
+    prisma.customer.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, archivedAt: true } }),
+    approvedVacationsFor(ids),
+  ]);
+  const blocked = new Set(customers.filter((row) => row.archivedAt || row.status !== "ACTIVE").map((row) => row.id));
+  const pauseIds: string[] = [];
+  const vacationIds: string[] = [];
+  for (const row of rows) {
+    if (blocked.has(row.customerId)) pauseIds.push(row.id);
+    else if (dateCovered(vacations, row.customerId, day)) vacationIds.push(row.id);
+  }
+  if (pauseIds.length) {
+    await prisma.dailyMealRecord.updateMany({
+      where: { id: { in: pauseIds } },
+      data: { status: STATUS_CANCELLED, note: "Service paused" },
+    });
+  }
+  if (vacationIds.length) {
+    await prisma.dailyMealRecord.updateMany({
+      where: { id: { in: vacationIds } },
+      data: { status: STATUS_CANCELLED, note: "Vacation hold" },
+    });
+  }
+  return pauseIds.length + vacationIds.length;
 }
 
 /** Creates today's Scheduled rows for every active package. Safe to run repeatedly. */
 export async function ensureDailyMeals(today = istDateKey()) {
+  await suppressHeldMeals(today);
   const subs = await activePackages(today);
   let created = 0;
   for (const sub of subs) {
@@ -164,6 +203,28 @@ export async function finalizeDueMeals(at = nowIst(), onlyCustomerIds?: string[]
 
   let counted = 0;
   for (const row of due) {
+    const [ownerNow, awayNow] = await Promise.all([
+      prisma.customer.findUnique({
+        where: { id: row.customerId },
+        select: { status: true, archivedAt: true },
+      }),
+      prisma.vacationRequest.findFirst({
+        where: {
+          customerId: row.customerId,
+          status: "APPROVED",
+          startDate: { lte: row.mealDate },
+          endDate: { gte: row.mealDate },
+        },
+        select: { id: true },
+      }),
+    ]);
+    if (!ownerNow || ownerNow.archivedAt || ownerNow.status !== "ACTIVE" || awayNow) {
+      await prisma.dailyMealRecord.updateMany({
+        where: { id: row.id, status: STATUS_SCHEDULED, countedAt: null },
+        data: { status: STATUS_CANCELLED, note: awayNow ? "Vacation hold" : "Service paused" },
+      });
+      continue;
+    }
     const did = await prisma.$transaction(async (tx) => {
       const sub = await tx.subscription.findFirst({
         where: { customerId: row.customerId, status: "ACTIVE" },
@@ -180,6 +241,25 @@ export async function finalizeDueMeals(at = nowIst(), onlyCustomerIds?: string[]
       const fresh = await tx.subscription.findUnique({ where: { id: sub.id } });
       const current = await tx.dailyMealRecord.findUnique({ where: { id: row.id } });
       if (!fresh || !current || current.status !== STATUS_SCHEDULED || current.countedAt) return false;
+      const owner = await tx.customer.findUnique({
+        where: { id: current.customerId },
+        select: { status: true, archivedAt: true },
+      });
+      const away = await tx.vacationRequest.findFirst({
+        where: {
+          customerId: current.customerId,
+          status: "APPROVED",
+          startDate: { lte: current.mealDate },
+          endDate: { gte: current.mealDate },
+        },
+      });
+      if (!owner || owner.archivedAt || owner.status !== "ACTIVE" || away) {
+        await tx.dailyMealRecord.update({
+          where: { id: current.id },
+          data: { status: STATUS_CANCELLED, note: away ? "Vacation hold" : "Service paused" },
+        });
+        return false;
+      }
       if (!inSubscriptionPeriod(fresh, current.mealDate) || remainingOf(fresh) <= 0) {
         await tx.dailyMealRecord.update({
           where: { id: current.id },
@@ -309,6 +389,8 @@ async function changeOwnMeal(
 ) {
   const today = istDateKey(at);
   await ensureDailyMeals(today);
+  const blocked = await deliveryBlockReason(customerId, today);
+  if (blocked) return { ok: false as const, error: blocked };
   const end = await cutoffFor(meal);
   if (cutoffHasPassed(meal, today, end, at)) {
     return { ok: false as const, error: `${meal} changes are closed after ${end} IST.` };
@@ -491,14 +573,23 @@ export async function adminMealReport(query: { date?: string; month?: string; cu
     ...(query.customerId ? { customerId: query.customerId } : {}),
   };
   const dayRows = await prisma.dailyMealRecord.findMany({
-    where: whereDay,
-    include: { customer: { select: { fullName: true, phone: true, status: true } } },
+    where: { ...whereDay, customer: { archivedAt: null } },
+    include: { customer: { select: { fullName: true, phone: true, status: true, archivedAt: true } } },
     orderBy: [{ mealType: "asc" }, { customer: { fullName: "asc" } }],
   });
+  const awayIds = new Set(
+    (
+      await prisma.vacationRequest.findMany({
+        where: { status: "APPROVED", startDate: { lte: today }, endDate: { gte: today } },
+        select: { customerId: true },
+      })
+    ).map((row) => row.customerId),
+  );
   const q = (query.q || "").trim().toLowerCase();
+  const visible = dayRows.filter((row) => row.customer.status === "ACTIVE" && !awayIds.has(row.customerId));
   const filtered = q
-    ? dayRows.filter((row) => row.customer.fullName.toLowerCase().includes(q) || row.customer.phone.includes(q))
-    : dayRows;
+    ? visible.filter((row) => row.customer.fullName.toLowerCase().includes(q) || row.customer.phone.includes(q))
+    : visible;
   const delivering = filtered.filter((row) => row.status === STATUS_SCHEDULED);
   const count = (meal: string, food?: string) =>
     delivering.filter((row) => row.mealType === meal && (!food || row.foodType === food)).length;
@@ -507,6 +598,7 @@ export async function adminMealReport(query: { date?: string; month?: string; cu
     where: {
       mealDate: { startsWith: month },
       countedAt: { not: null },
+      customer: { archivedAt: null },
       ...(query.customerId ? { customerId: query.customerId } : {}),
     },
     include: { customer: { select: { fullName: true, phone: true } } },

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import Link from "next/link";
 import { istDateKey } from "@/lib/ist";
+import { StatusPill } from "@/components/StatusPill";
 
 type CustomerRow = {
   id: string;
@@ -13,6 +14,7 @@ type CustomerRow = {
   foodPreference: string;
   mealTiming: string;
   notes?: string | null;
+  portalStatus?: string;
   addresses?: { line: string }[];
   subscriptions: { plan: { name: string }; planId: string; allowance: number; usedTiffins: number; carriedForward: number }[];
 };
@@ -21,18 +23,6 @@ export default function CustomersPage() {
   const [q, setQ] = useState("");
   const [customers, setCustomers] = useState<CustomerRow[]>([]);
   const [plans, setPlans] = useState<any[]>([]);
-  const [editing, setEditing] = useState<null | {
-    id: string;
-    fullName: string;
-    phone: string;
-    address: string;
-    foodPreference: string;
-    mealTiming: string;
-    status: string;
-    planId: string;
-    notes: string;
-  }>(null);
-  const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     fullName: "",
     phone: "",
@@ -45,6 +35,7 @@ export default function CustomersPage() {
     endDate: "",
     amountPaid: "",
     notes: "",
+    planKind: "MONTHLY",
     activate: true,
   });
 
@@ -75,37 +66,6 @@ export default function CustomersPage() {
     load();
   }
 
-  function openEdit(customer: CustomerRow) {
-    setEditing({
-      id: customer.id,
-      fullName: customer.fullName,
-      phone: customer.phone,
-      address: customer.addresses?.[0]?.line || "",
-      foodPreference: customer.foodPreference,
-      mealTiming: customer.mealTiming,
-      status: customer.status,
-      planId: customer.subscriptions[0]?.planId || plans[0]?.id || "",
-      notes: customer.notes || "",
-    });
-  }
-
-  async function saveEdit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!editing) return;
-    setSaving(true);
-    const res = await fetch(`/api/admin/customers/${editing.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(editing),
-    });
-    const data = await res.json();
-    setSaving(false);
-    if (!res.ok) return toast.error(data.error || "Could not update customer");
-    toast.success("Customer updated");
-    setEditing(null);
-    load();
-  }
-
   async function deleteCustomer(customer: CustomerRow) {
     if (
       !window.confirm(
@@ -118,7 +78,6 @@ export default function CustomersPage() {
     const data = await res.json();
     if (!res.ok) return toast.error(data.error || "Could not delete customer");
     toast.success("Customer deleted");
-    if (editing?.id === customer.id) setEditing(null);
     load();
   }
 
@@ -141,9 +100,13 @@ export default function CustomersPage() {
           ))}
         </select>
         <select className="rounded-xl bg-black/40 px-3 py-2" value={form.mealTiming} onChange={(e) => setForm({ ...form, mealTiming: e.target.value })}>
-          <option value="BOTH">Both</option>
-          <option value="MORNING">Morning</option>
-          <option value="EVENING">Evening</option>
+          <option value="BOTH">Lunch and dinner</option>
+          <option value="MORNING">Lunch · morning</option>
+          <option value="EVENING">Dinner · evening</option>
+        </select>
+        <select className="rounded-xl bg-black/40 px-3 py-2" value={form.planKind} onChange={(e) => setForm({ ...form, planKind: e.target.value })}>
+          <option value="MONTHLY">Monthly plan</option>
+          <option value="CUSTOM">Custom plan</option>
         </select>
         <input type="number" className="rounded-xl bg-black/40 px-3 py-2" placeholder="Allowance" value={form.allowance} onChange={(e) => setForm({ ...form, allowance: Number(e.target.value) })} />
         <input type="date" className="rounded-xl bg-black/40 px-3 py-2" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
@@ -182,14 +145,11 @@ export default function CustomersPage() {
                     : "—"}
                 </td>
                 <td className="p-2">{c.subscriptions[0]?.carriedForward ?? 0}</td>
-                <td className="p-2">{c.status}</td>
+                <td className="p-2"><StatusPill status={c.portalStatus || c.status} /></td>
                 <td className="p-2">
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" className="rounded-full bg-white/10 px-3 py-1 text-sm" onClick={() => openEdit(c)}>
-                      Edit
-                    </button>
                     <Link className="rounded-full bg-rasoi-orange/20 px-3 py-1 text-sm text-rasoi-orange" href={`/admin/customers/${c.id}`}>
-                      Open
+                      Edit profile
                     </Link>
                     <button type="button" className="rounded-full bg-rasoi-red/30 px-3 py-1 text-sm text-red-200" onClick={() => deleteCustomer(c)}>
                       Delete
@@ -201,48 +161,6 @@ export default function CustomersPage() {
           </tbody>
         </table>
       </div>
-
-      {editing && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 md:items-center">
-          <form onSubmit={saveEdit} className="glass max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl p-6">
-            <h2 className="font-display text-3xl">Edit customer</h2>
-            <p className="mt-1 text-sm text-white/50">Change name, phone, plan, or status. Delete is on the customer list.</p>
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              <input className="rounded-xl bg-black/40 px-3 py-2" placeholder="Name" value={editing.fullName} onChange={(e) => setEditing({ ...editing, fullName: e.target.value })} />
-              <input className="rounded-xl bg-black/40 px-3 py-2" placeholder="Phone" value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} />
-              <textarea className="rounded-xl bg-black/40 px-3 py-2 md:col-span-2" placeholder="Address" value={editing.address} onChange={(e) => setEditing({ ...editing, address: e.target.value })} />
-              <select className="rounded-xl bg-black/40 px-3 py-2" value={editing.foodPreference} onChange={(e) => setEditing({ ...editing, foodPreference: e.target.value })}>
-                <option value="VEG">Veg</option>
-                <option value="NONVEG">Non-veg</option>
-              </select>
-              <select className="rounded-xl bg-black/40 px-3 py-2" value={editing.mealTiming} onChange={(e) => setEditing({ ...editing, mealTiming: e.target.value })}>
-                <option value="BOTH">Both</option>
-                <option value="MORNING">Morning</option>
-                <option value="EVENING">Evening</option>
-              </select>
-              <select className="rounded-xl bg-black/40 px-3 py-2" value={editing.status} onChange={(e) => setEditing({ ...editing, status: e.target.value })}>
-                <option value="PENDING">Pending</option>
-                <option value="ACTIVE">Active</option>
-                <option value="DISABLED">Disabled</option>
-              </select>
-              <select className="rounded-xl bg-black/40 px-3 py-2" value={editing.planId} onChange={(e) => setEditing({ ...editing, planId: e.target.value })}>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}</option>
-                ))}
-              </select>
-              <input className="rounded-xl bg-black/40 px-3 py-2 md:col-span-2" placeholder="Notes" value={editing.notes} onChange={(e) => setEditing({ ...editing, notes: e.target.value })} />
-            </div>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <button disabled={saving} className="rounded-full bg-rasoi-orange px-5 py-2 font-semibold text-black disabled:opacity-40">
-                {saving ? "Saving…" : "Save changes"}
-              </button>
-              <button type="button" className="rounded-full bg-white/10 px-5 py-2" onClick={() => setEditing(null)}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 }

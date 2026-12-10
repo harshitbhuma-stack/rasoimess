@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { isValidIndianMobile, normalizePhone } from "@/lib/utils";
 import { getSettings } from "@/lib/settings";
 import { writeAudit } from "@/lib/audit";
+import { portalStatus } from "@/lib/customer-status";
+import { istDateKey } from "@/lib/ist";
+import { applyServiceStart, retireCustomerAccess } from "@/lib/customer-account";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdmin();
@@ -12,6 +15,7 @@ export async function GET(req: NextRequest) {
   const q = url.searchParams.get("q") || "";
   const skip = Math.max(0, Number(url.searchParams.get("skip") || 0));
   const take = Math.min(1000, Math.max(1, Number(url.searchParams.get("take") || 200)));
+  const today = istDateKey();
   const customers = await prisma.customer.findMany({
     where: q
       ? {
@@ -22,12 +26,27 @@ export async function GET(req: NextRequest) {
     include: {
       addresses: true,
       subscriptions: { orderBy: { createdAt: "desc" }, include: { plan: true }, take: 1 },
+      vacations: {
+        where: { status: "APPROVED", startDate: { lte: today }, endDate: { gte: today } },
+        select: { id: true },
+        take: 1,
+      },
     },
     orderBy: { createdAt: "desc" },
     skip,
     take,
   });
-  return NextResponse.json({ customers });
+  return NextResponse.json({
+    customers: customers.map((customer) => ({
+      ...customer,
+      portalStatus: portalStatus({
+        status: customer.status,
+        archivedAt: customer.archivedAt,
+        paymentStatus: customer.paymentStatus,
+        onVacation: customer.vacations.length > 0,
+      }),
+    })),
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -39,12 +58,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid phone number" }, { status: 400 });
   }
   const exists = await prisma.customer.findUnique({ where: { phone } });
-  if (exists) return NextResponse.json({ error: "Phone already registered" }, { status: 409 });
+  if (exists && !exists.archivedAt) return NextResponse.json({ error: "Phone already registered" }, { status: 409 });
+  if (exists?.archivedAt) await retireCustomerAccess(exists.id, auth.admin.id);
 
   const plan = await prisma.subscriptionPlan.findUnique({ where: { id: String(body.planId) } });
   if (!plan) return NextResponse.json({ error: "Plan not found" }, { status: 400 });
   const settings = await getSettings();
-  const startDate = body.startDate ? new Date(body.startDate) : new Date();
+  const startDate = body.startDate ? applyServiceStart(String(body.startDate).slice(0, 10)) : new Date();
   const endDate = body.endDate
     ? new Date(body.endDate)
     : new Date(startDate.getTime() + settings.subscription.durationDays * 86400000);
@@ -60,6 +80,10 @@ export async function POST(req: NextRequest) {
         mealTiming: body.mealTiming,
         status: activate ? "ACTIVE" : "PENDING",
         notes: body.notes || null,
+        planKind: body.planKind === "CUSTOM" ? "CUSTOM" : "MONTHLY",
+        paymentStatus: Number(body.amountPaid) > 0 ? "PAID" : "PENDING",
+        billedAmountPaise: Math.round(Number(body.amountPaid || 0) * 100),
+        serviceStartDate: startDate,
         addresses: { create: { line: String(body.address).trim(), isPrimary: true } },
       },
     });

@@ -15,11 +15,18 @@ export async function GET(req: NextRequest) {
   const q = searchParams.get("q")?.toLowerCase() || "";
   const exportCsv = searchParams.get("export") === "csv";
 
+  const away = await prisma.vacationRequest.findMany({
+    where: { status: "APPROVED", startDate: { lte: date }, endDate: { gte: date } },
+    select: { customerId: true },
+  });
+  const awayIds = away.map((row) => row.customerId);
   const bookings = await prisma.dailyBooking.findMany({
     where: {
       serviceDate: date,
       wantsTiffin: true,
       ...(meal ? { meal } : {}),
+      customer: { archivedAt: null, status: "ACTIVE" },
+      ...(awayIds.length ? { customerId: { notIn: awayIds } } : {}),
     },
     include: {
       customer: { include: { addresses: true } },

@@ -6,6 +6,7 @@ import { requestOtp, verifyOtp } from "@/lib/otp";
 import { getSettings } from "@/lib/settings";
 import { hitRateLimit } from "@/lib/rate-limit";
 import { planChoiceError } from "@/lib/plan-config";
+import { retireCustomerAccess } from "@/lib/customer-account";
 
 const startSchema = z.object({
   fullName: z.string().min(2).max(80),
@@ -44,7 +45,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Enter a valid 10-digit Indian mobile number" }, { status: 400 });
     }
     const exists = await prisma.customer.findUnique({ where: { phone } });
-    if (exists) {
+    if (exists && !exists.archivedAt) {
       return NextResponse.json({ error: "This phone number is already registered. Please log in." }, { status: 409 });
     }
     const plan = await prisma.subscriptionPlan.findFirst({
@@ -70,7 +71,8 @@ export async function POST(req: NextRequest) {
   if (!otp.ok) return NextResponse.json({ error: otp.error }, { status: 400 });
 
   const exists = await prisma.customer.findUnique({ where: { phone } });
-  if (exists) return NextResponse.json({ error: "Phone already registered" }, { status: 409 });
+  if (exists && !exists.archivedAt) return NextResponse.json({ error: "Phone already registered" }, { status: 409 });
+  if (exists?.archivedAt) await retireCustomerAccess(exists.id);
 
   const plan = await prisma.subscriptionPlan.findFirst({
     where: { id: parsed.data.planId, isActive: true },

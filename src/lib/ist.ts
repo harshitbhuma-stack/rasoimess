@@ -11,6 +11,20 @@ export function istDateKey(date = nowIst()) {
   return `${y}-${m}-${d}`;
 }
 
+/** Calendar date in India for a real UTC instant. */
+export function istKeyFromInstant(date: Date) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+export function istMidnight(dateKey: string) {
+  return new Date(`${dateKey}T00:00:00+05:30`);
+}
+
 /** Weekday for a YYYY-MM-DD service date, independent of the server timezone. */
 export function weekdayKey(dateKey: string) {
   const [y, m, d] = dateKey.split("-").map(Number);

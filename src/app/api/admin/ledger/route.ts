@@ -13,13 +13,13 @@ export async function GET(req: NextRequest) {
 
   const [transactions, carry, packages] = await Promise.all([
     prisma.tiffinTransaction.findMany({
-      where: customerId ? { customerId } : undefined,
+      where: { customer: { archivedAt: null }, ...(customerId ? { customerId } : {}) },
       include: { customer: true, subscription: { include: { plan: true } } },
       orderBy: { createdAt: "desc" },
       take: 500,
     }),
     prisma.subscriptionCarryForwardHistory.findMany({
-      where: customerId ? { customerId } : undefined,
+      where: { customer: { archivedAt: null }, ...(customerId ? { customerId } : {}) },
       include: { customer: true },
       orderBy: { createdAt: "desc" },
       take: 300,
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     prisma.subscription.findMany({
       where: customerId
         ? { customerId }
-        : { status: { in: ["ACTIVE", "LOCKED", "COMPLETED"] } },
+        : { status: { in: ["ACTIVE", "LOCKED", "COMPLETED"] }, customer: { archivedAt: null } },
       include: { customer: true, plan: true },
       orderBy: { createdAt: "desc" },
       take: 500,

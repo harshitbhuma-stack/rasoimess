@@ -46,6 +46,15 @@ model Customer {
   status           String                         @default("PENDING")
   approvalRequired Boolean                        @default(true)
   notes            String?                        @db.Text
+  /// MONTHLY or CUSTOM. Does not change the tiffin allowance by itself.
+  planKind         String                         @default("MONTHLY")
+  /// PAID, PENDING, or UNSET. UNSET keeps older accounts off the payment-pending list.
+  paymentStatus    String                         @default("UNSET")
+  billedAmountPaise Int                           @default(0)
+  serviceStartDate DateTime?
+  pausedAt         DateTime?
+  pauseNote        String?                        @db.Text
+  resumedAt        DateTime?
   archivedAt       DateTime?
   createdAt        DateTime                       @default(now())
   updatedAt        DateTime                       @updatedAt
@@ -61,6 +70,7 @@ model Customer {
   planChangeReqs   PlanChangeRequest[]
   carryForwards    SubscriptionCarryForwardHistory[]
   dailyMeals       DailyMealRecord[]
+  vacations        VacationRequest[]
 
   @@index([status])
   @@map("customers")
@@ -394,6 +404,28 @@ model DailyMealRecord {
   @@index([mealDate, mealType, status])
   @@index([customerId, mealDate])
   @@map("daily_meal_records")
+}
+
+model VacationRequest {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// YYYY-MM-DD in Asia/Kolkata
+  startDate  String
+  endDate    String
+  reason     String?  @db.Text
+  /// PENDING, APPROVED, REJECTED, or CANCELLED
+  status     String   @default("PENDING")
+  /// CUSTOMER or ADMIN
+  source     String   @default("CUSTOMER")
+  reviewedBy String?
+  reviewNote String?  @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([customerId, status])
+  @@index([status, startDate, endDate])
+  @@map("vacation_requests")
 }
 
 model RateLimitHit {

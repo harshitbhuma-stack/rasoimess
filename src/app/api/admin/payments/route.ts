@@ -10,6 +10,7 @@ export async function GET(req: NextRequest) {
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const exportCsv = new URL(req.url).searchParams.get("export") === "csv";
   const payments = await prisma.payment.findMany({
+    where: { customer: { archivedAt: null } },
     include: { customer: true, subscription: { include: { plan: true } } },
     orderBy: { createdAt: "desc" },
     take: 500,

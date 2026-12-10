@@ -5,6 +5,7 @@ import { getSettings, parseHm } from "./settings";
 import { remainingOf, snapshotCarryForwardForSubscription, writeLedger } from "./ledger";
 import { timingAllows } from "./utils";
 import { bookingWindowStatus } from "./windows";
+import { deliveryBlockReason } from "./vacation";
 
 export type Meal = "MORNING" | "EVENING";
 
@@ -62,9 +63,11 @@ export async function setDailyBooking(params: {
     where: { id: params.customerId },
     include: { subscriptions: { orderBy: { createdAt: "desc" }, include: { plan: true } } },
   });
-  if (!customer || customer.status !== "ACTIVE") {
+  if (!customer || customer.archivedAt) {
     return { ok: false as const, error: "Account is not active yet." };
   }
+  const blocked = await deliveryBlockReason(customer.id, serviceDate);
+  if (blocked) return { ok: false as const, error: blocked };
 
   const sub =
     customer.subscriptions.find((s) => s.status === "ACTIVE") ??
