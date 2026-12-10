@@ -559,7 +559,7 @@ export async function adminMealReport(query: { date?: string; month?: string; cu
     },
     rows: filtered,
     skipped: filtered.filter((row) => row.status === STATUS_SKIPPED),
-    monthly: [...monthly.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    monthly: Array.from(monthly.values()).sort((a, b) => a.name.localeCompare(b.name)),
     history,
   };
 }
