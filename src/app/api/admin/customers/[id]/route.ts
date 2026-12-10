@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { writeAudit } from "@/lib/audit";
@@ -40,16 +41,24 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     data.phone = phone;
   }
 
-  const customer = await prisma.customer.update({ where: { id: params.id }, data });
-  if (body.address) {
+  let customer;
+  try {
+    customer = await prisma.customer.update({ where: { id: params.id }, data });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return NextResponse.json({ error: "That phone number is already used by another customer." }, { status: 409 });
+    }
+    throw error;
+  }
+  if (body.address !== undefined) {
     const primary = await prisma.customerAddress.findFirst({
       where: { customerId: params.id, isPrimary: true },
     });
     if (primary) {
-      await prisma.customerAddress.update({ where: { id: primary.id }, data: { line: body.address } });
-    } else {
+      await prisma.customerAddress.update({ where: { id: primary.id }, data: { line: String(body.address).trim() } });
+    } else if (String(body.address).trim()) {
       await prisma.customerAddress.create({
-        data: { customerId: params.id, line: body.address, isPrimary: true },
+        data: { customerId: params.id, line: String(body.address).trim(), isPrimary: true },
       });
     }
   }
@@ -133,18 +142,57 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   return NextResponse.json({ ok: true, customer });
 }
 
-export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const auth = await requireAdmin();
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  await prisma.customer.update({
+  const existing = await prisma.customer.findUnique({
     where: { id: params.id },
-    data: { archivedAt: new Date(), status: "DISABLED" },
+    select: { id: true, fullName: true, phone: true },
   });
+  if (!existing) return NextResponse.json({ error: "Customer not found." }, { status: 404 });
+
+  const permanent = new URL(req.url).searchParams.get("permanent") === "1";
+  if (!permanent) {
+    await prisma.customer.update({
+      where: { id: params.id },
+      data: { archivedAt: new Date(), status: "DISABLED" },
+    });
+    await writeAudit({
+      adminId: auth.admin.id,
+      action: "CUSTOMER_ARCHIVE",
+      entity: "Customer",
+      entityId: params.id,
+      details: { fullName: existing.fullName, phone: existing.phone },
+    });
+    return NextResponse.json({ ok: true, archived: true });
+  }
+
+  await prisma.$transaction(async (tx) => {
+    const payments = await tx.payment.findMany({ where: { customerId: params.id }, select: { id: true } });
+    const paymentIds = payments.map((row) => row.id);
+    if (paymentIds.length) {
+      await tx.paymentWebhook.deleteMany({ where: { paymentId: { in: paymentIds } } });
+    }
+    await tx.tiffinTransaction.deleteMany({ where: { customerId: params.id } });
+    await tx.dailyBooking.deleteMany({ where: { customerId: params.id } });
+    await tx.dailyMealRecord.deleteMany({ where: { customerId: params.id } });
+    await tx.subscriptionCarryForwardHistory.deleteMany({ where: { customerId: params.id } });
+    await tx.payment.deleteMany({ where: { customerId: params.id } });
+    await tx.notification.deleteMany({ where: { customerId: params.id } });
+    await tx.otpChallenge.deleteMany({ where: { customerId: params.id } });
+    await tx.planChangeRequest.deleteMany({ where: { customerId: params.id } });
+    await tx.user.deleteMany({ where: { customerId: params.id } });
+    await tx.customerAddress.deleteMany({ where: { customerId: params.id } });
+    await tx.subscription.deleteMany({ where: { customerId: params.id } });
+    await tx.customer.delete({ where: { id: params.id } });
+  });
+
   await writeAudit({
     adminId: auth.admin.id,
-    action: "CUSTOMER_ARCHIVE",
+    action: "CUSTOMER_DELETE",
     entity: "Customer",
     entityId: params.id,
+    details: { fullName: existing.fullName, phone: existing.phone },
   });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, deleted: true });
 }

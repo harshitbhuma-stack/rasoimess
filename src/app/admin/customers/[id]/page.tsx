@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 
 export default function CustomerDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [data, setData] = useState<any>(null);
   const [plans, setPlans] = useState<any[]>([]);
   const [edit, setEdit] = useState<any>({});
@@ -82,6 +83,10 @@ export default function CustomerDetailPage() {
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
         </select>
+        <label className="grid gap-1 text-sm md:col-span-2">
+          Notes
+          <input className="rounded-xl bg-black/40 px-3 py-2" value={edit.notes || ""} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} />
+        </label>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
         <button onClick={save} className="rounded-full bg-rasoi-orange px-4 py-2 text-black">Save changes</button>
@@ -115,14 +120,36 @@ export default function CustomerDetailPage() {
           Reset allowance
         </button>
         <button
-          className="rounded-full bg-rasoi-red px-4 py-2"
+          className="rounded-full bg-white/10 px-4 py-2"
           onClick={async () => {
-            if (!confirm("Archive this customer?")) return;
-            await fetch(`/api/admin/customers/${id}`, { method: "DELETE" });
-            toast.success("Archived");
+            if (!confirm("Disable and hide this customer from the list? You can still keep their records.")) return;
+            const res = await fetch(`/api/admin/customers/${id}`, { method: "DELETE" });
+            const d = await res.json();
+            if (!res.ok) return toast.error(d.error || "Could not archive");
+            toast.success("Customer archived");
+            router.push("/admin/customers");
           }}
         >
           Archive
+        </button>
+        <button
+          className="rounded-full bg-rasoi-red px-4 py-2"
+          onClick={async () => {
+            if (
+              !confirm(
+                `Delete ${data.fullName} permanently? Meals, payments, and login for this customer will be removed. This cannot be undone.`,
+              )
+            ) {
+              return;
+            }
+            const res = await fetch(`/api/admin/customers/${id}?permanent=1`, { method: "DELETE" });
+            const d = await res.json();
+            if (!res.ok) return toast.error(d.error || "Could not delete customer");
+            toast.success("Customer deleted");
+            router.push("/admin/customers");
+          }}
+        >
+          Delete customer
         </button>
       </div>
 
